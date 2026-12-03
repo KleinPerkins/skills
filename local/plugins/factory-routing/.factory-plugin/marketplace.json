@@ -1,0 +1,10 @@
+{
+  "name": "factory-routing",
+  "plugins": [
+    {
+      "name": "model-routing",
+      "source": "./model-routing",
+      "description": "Task routing for Codex and LM Studio in Factory."
+    }
+  ]
+}

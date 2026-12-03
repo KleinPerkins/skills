@@ -12,6 +12,7 @@ dev-main-sync  08d13f1f8425e952a2aa6d8662eebc846066d135fec806f82b14ba44b9175b5f 
 doc-coauthoring  7c48dd57ac11d9dc5912048c42dd0d09cb8537908e1081f156b51e87e264f515  scope=global  shelf=skills  kind=skill  source_path=global/skills/doc-coauthoring
 ecosystem-index  ab44a5bdadc226aeae64c78cbc97380d6afe3b010f898f5cc811445281636b7d  scope=global  shelf=tools  kind=tool  source_path=global/tools/ecosystem-index  shape=snapshot  sync_policy=none
 ecosystem-search  6209ac38273a5fe4e92bb9719ac3d49bf1e6b16780a3e89a967690dcb6e4cbb5  scope=global  shelf=skills  kind=skill  source_path=global/skills/ecosystem-search
+factory-routing  d274ab79d9d08a028b3232ba3246177c6574848666db2d0b45ebd8538845e3ea  scope=local  shelf=plugins  kind=plugin  source_path=local/plugins/factory-routing
 frontend-design  7d6cec0903e4d851c197a76fc6a9c14a4e02958f92d23d25e0a31e53ed1b26ab  scope=global  shelf=skills  kind=skill  source_path=global/skills/frontend-design
 google-kit-doc-styles  081f9281c2ae4b53c10290d5b2d00790103a72c6e84323c24d9bf463d14407a7  scope=local  shelf=tools  kind=tool  source_path=local/tools/google-kit-doc-styles  shape=snapshot  sync_policy=none
 internal-comms  ca23d0e4b6bf748991845c92881f26af0c8bbdf6308a0c22423c9d82f72a8cd5  scope=global  shelf=skills  kind=skill  source_path=global/skills/internal-comms
