@@ -15,7 +15,7 @@ fail_case() { printf '  FAIL %s\n' "$1"; fail=1; }
 
 HOME_ROOT="$TMP/home"
 PROJECTION="$TMP/repo"
-mkdir -p "$PROJECTION/global/skills" "$PROJECTION/local/skills" "$PROJECTION/global/plugins" \
+mkdir -p "$PROJECTION/global/skills" "$PROJECTION/local/skills" "$PROJECTION/global/plugins" "$PROJECTION/local/plugins" \
   "$PROJECTION/scripts" "$HOME_ROOT"
 cp "$REPO/bootstrap.sh" "$PROJECTION/bootstrap.sh"
 cp "$REPO/scripts/capability-local.py" "$PROJECTION/scripts/capability-local.py"
@@ -24,6 +24,7 @@ cp -R "$REPO/global/skills/algorithmic-art" "$PROJECTION/global/skills/off-flavo
 cp -R "$REPO/local/skills/session-close" "$PROJECTION/local/skills/off-local"
 cp -R "$REPO/global/plugins/keep-awake" "$PROJECTION/global/plugins/off-plugin"
 cp -R "$REPO/local/skills/session-close" "$PROJECTION/local/skills/on-local"
+cp -R "$REPO/local/plugins/factory-routing" "$PROJECTION/local/plugins/factory-routing"
 rm -rf "$PROJECTION/global/plugins/off-plugin/tests"
 : > "$PROJECTION/.git"
 
@@ -60,11 +61,11 @@ no_links_for() {
 
 # 1) Fresh HOME install: no links and no installer for expose: none; normal skill still links.
 out="$(run_bootstrap --reconcile)"
-for id in off-flavor2 off-local off-plugin; do
+for id in off-flavor2 off-local off-plugin factory-routing; do
   if no_links_for "$id"; then pass "fresh install creates no links for $id"; else fail_case "fresh install creates no links for $id"; fi
   if printf '%s\n' "$out" | grep -q "OFF    $id (expose: none"; then pass "fresh install reports $id OFF"; else fail_case "fresh install reports $id OFF"; fi
 done
-if printf '%s\n' "$out" | grep -Eq 'INSTALL off-flavor2|APPLY  off-plugin'; then
+if printf '%s\n' "$out" | grep -Eq 'INSTALL off-flavor2|APPLY  (off-plugin|factory-routing)'; then
   fail_case "fresh install must not run installers for expose: none"
   printf '%s\n' "$out"
 else
@@ -90,7 +91,7 @@ else
   printf '%s\n' "$doctor_stale"
 fi
 out="$(run_bootstrap --reconcile)"
-for id in off-flavor2 off-local off-plugin; do
+for id in off-flavor2 off-local off-plugin factory-routing; do
   if no_links_for "$id"; then pass "reconcile prunes earlier links for $id"; else fail_case "reconcile prunes earlier links for $id"; printf '%s\n' "$out"; fi
 done
 if [ -L "$HOME_ROOT/.cursor/skills/on-local" ]; then pass "reconcile keeps normal skill link"; else fail_case "reconcile keeps normal skill link"; fi
@@ -124,5 +125,16 @@ for action in apply repair doctor; do
     printf '%s\n' "$inst_out"
   fi
 done
+
+factory_preview="$(run_bootstrap --install-factory-routing --dry-run)"
+case "$factory_preview" in
+  "Would install only the Factory routing plugin through the Factory CLI.") pass "Factory selection previews only routing" ;;
+  *) fail_case "Factory selection did not stay isolated" ;;
+esac
+if python3 -B -m unittest discover -s "$REPO/local/plugins/factory-routing/tests"; then
+  pass "Factory routing registration and model binding contract"
+else
+  fail_case "Factory routing registration and model binding contract"
+fi
 
 exit "$fail"

@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${DROID_PLUGIN_ROOT}/hooks/workstream-routing.sh\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

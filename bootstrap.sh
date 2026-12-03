@@ -929,6 +929,35 @@ run_prune() {
 }
 
 main() {
+  if [ "${1:-}" = "--install-factory-routing" ]; then
+    if [ "${2:-}" = "--dry-run" ] && [ "$#" -eq 2 ]; then
+      log "Would install only the Factory routing plugin through the Factory CLI."
+      return 0
+    fi
+    if [ "$#" -ne 2 ] || ! [[ "$2" =~ ^[0-9a-f]{40}$ ]]; then
+      log "ERROR: use --install-factory-routing <verified-main-sha> or --dry-run"
+      return 2
+    fi
+    local revision="$2" origin
+    origin="$(git -C "$REPO_DIR" remote get-url origin)"
+    case "$origin" in
+      git@github.com:KleinPerkins/skills.git|https://github.com/KleinPerkins/skills.git) ;;
+      *) log "ERROR: Factory routing requires the public Skills checkout"; return 1 ;;
+    esac
+    if [ "$revision" != "$(git -C "$REPO_DIR" rev-parse --verify HEAD)" ] ||
+      [ "$revision" != "$(git -C "$REPO_DIR" rev-parse --verify refs/remotes/origin/main)" ]; then
+      log "ERROR: Factory routing requires the explicitly selected published Skills main revision"
+      return 1
+    fi
+    (
+      factory_export="$(mktemp -d)"
+      trap 'rm -rf -- "$factory_export"' EXIT
+      git --no-replace-objects -C "$REPO_DIR" archive "$revision" -- local/plugins/factory-routing |
+        tar -xf - -C "$factory_export"
+      bash "$factory_export/local/plugins/factory-routing/install.sh" --apply --revision "$revision"
+    )
+    return $?
+  fi
   local mode="install" dry=0
   RESET_LOCAL_CONFIG=0
   while [ $# -gt 0 ]; do
@@ -940,7 +969,7 @@ main() {
       --repair) mode="repair" ;;
       --reset-local-config) RESET_LOCAL_CONFIG=1 ;;
       --dry-run) dry=1 ;;
-      -h|--help) log "usage: bootstrap.sh [--install|--reconcile|--prune|--doctor|--repair] [--reset-local-config] [--dry-run]"; return 0 ;;
+      -h|--help) log "usage: bootstrap.sh [--install|--reconcile|--prune|--doctor|--repair] [--reset-local-config] [--dry-run] | --install-factory-routing <verified-main-sha>|--dry-run"; return 0 ;;
       *) log "ERROR: unknown flag $1"; return 2 ;;
     esac
     shift

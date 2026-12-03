@@ -1,0 +1,9 @@
+schema: kp-capability/v1
+id: factory-routing
+kind: plugin
+flavor: 2
+scope: local
+owner: KleinPerkins
+install: install.sh
+expose: none
+descriptor_ref: "d85dbd1d658269bb30e4fb9d31f429b61a57a46053a877d9bcdd9cd368bd9f75"
