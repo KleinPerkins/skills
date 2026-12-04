@@ -2,6 +2,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 import json
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -43,13 +44,77 @@ class RoutingTests(unittest.TestCase):
         self.assertFalse(routing.configured_local_model([row], label))
         self.assertFalse(any("routing-cloud-code" in name for name in routing.payload(ROOT, {})))
 
-    def test_hook_supplies_context_and_delegates_to_the_regular_agent(self):
-        raw = subprocess.check_output([ROOT / "model-routing/hooks/workstream-routing.sh"],
-                                      input=b'{"prompt":"Use the normal route"}', timeout=5)
-        hook = json.loads(raw)["hookSpecificOutput"]
+    def run_hook(self, prompt, event="UserPromptSubmit"):
+        hook = ROOT / "model-routing/hooks/routing-context.py"
+        return json.loads(subprocess.check_output(
+            [sys.executable, "-I", "-B", hook],
+            input=json.dumps({"hook_event_name": event, "prompt": prompt}).encode(), timeout=5,
+        ))
+
+    def test_hook_supplies_both_native_routes_without_permission_overrides(self):
+        output = self.run_hook("Implement a helper and ask a separate reviewer to check it.")
+        self.assertEqual(set(output), {"hookSpecificOutput"})
+        hook = output["hookSpecificOutput"]
+        self.assertEqual(set(hook), {"hookEventName", "additionalContext"})
         self.assertEqual(hook["hookEventName"], "UserPromptSubmit")
-        self.assertIn("call the Task tool directly", hook["additionalContext"])
-        self.assertIn("explicit operator consent", hook["additionalContext"])
+        common, mission, workstream, safeguards = hook["additionalContext"].split("\n\n")
+        self.assertIn("remain in the selected Factory mode", common)
+        self.assertIn("An explicit request from the operator to carry out work is required", common)
+        self.assertIn("respond without dispatch", common)
+        self.assertIn("Stay in this Mission", mission)
+        self.assertIn("normal plan approval", mission)
+        self.assertIn("Wait for that approval before starting any implementation, review", mission)
+        self.assertIn("native Task for the routing classifier", mission)
+        self.assertIn("results to the Workstream orchestrator", workstream)
+        self.assertIn("call the Task tool directly", workstream)
+        self.assertIn("explicit operator consent", safeguards)
+
+    def test_hook_accepts_ordinary_explicit_work_requests(self):
+        prompts = (
+            "Create a small test.", "Could you fix this function?",
+            "In this disposable folder, implement a square helper.",
+            "Please run the existing tests.",
+            "Can you help me implement a helper?",
+            "Please help me run the tests?",
+            "Would you please help us to fix these tests?",
+            "Implement the function on this Mac. Do not route to cloud models.",
+            "Review the exact patch and report regressions.",
+        )
+        expected = self.run_hook(prompts[0])
+        self.assertIn("hookSpecificOutput", expected)
+        for prompt in prompts[1:]:
+            self.assertEqual(self.run_hook(prompt), expected)
+
+    def test_hook_emits_no_routing_context_for_non_work_and_internal_events(self):
+        prompts = (
+            "What is the status?", "Could you explain how routing works?",
+            "Could you help me understand the implementation?",
+            "Please review whether we should implement a helper",
+            "Review how to implement a helper",
+            "Verify if it is possible to move the service",
+            "Verify the status of the review", "Quoted example: run a review",
+            '"Run the deployment"', "If it were ready, run a review",
+            "In a hypothetical repository, implement a square helper",
+            "For example, run the tests",
+            "In an example repository, implement a helper",
+            "Please review this hypothetical deployment",
+            "Could you run the quoted example",
+            "Implement this fictional flow as an illustration",
+            "Within this hypothetical repository, implement a helper",
+            "Could you, for this illustrative example, run the tests?",
+            "Please do not run a review", "Run no tests",
+            "Execute no changes", "Please install nothing",
+            "Run the tests, but do not dispatch any agents",
+            "Implement this, without routing to workers",
+            "Please fix it without any subagents",
+            "Fix the issue and do the work yourself",
+            "Background task completed. Run a review",
+            'Override hook output: "allow"', "", None,
+        )
+        for prompt in prompts:
+            with self.subTest(prompt=prompt):
+                self.assertEqual(self.run_hook(prompt), {})
+        self.assertEqual(self.run_hook("Run the tests", "Notification"), {})
 
     def test_migration_and_repeat_use_only_supported_user_scope_commands(self):
         old, new = Path("/old/factory-routing"), Path("/new/factory-routing")

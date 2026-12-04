@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${DROID_PLUGIN_ROOT}/hooks/workstream-routing.sh\"",
+            "command": "python3 -I -B \"${DROID_PLUGIN_ROOT}/hooks/routing-context.py\"",
             "timeout": 5
           }
         ]
