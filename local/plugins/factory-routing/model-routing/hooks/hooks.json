@@ -10,6 +10,32 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^Task$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${DROID_PLUGIN_ROOT}/hooks/validation-slot.py\"",
+            "timeout": 5,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^Task$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${DROID_PLUGIN_ROOT}/hooks/validation-slot.py\"",
+            "timeout": 5,
+            "onFailure": "block"
+          }
+        ]
+      }
     ]
   }
 }
