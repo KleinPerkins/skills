@@ -146,9 +146,8 @@ class AdapterTests(unittest.TestCase):
         def write():
             path.write_text(json.dumps(header) + "\n" + "non-header content need not even parse")
         write()
-        for tool in ("TodoWrite", "Skill", "Read", "Execute", "Task", "unknown"):
+        for tool in ("TodoWrite", "Skill", "Read", "Execute", "Task", "Script", "WaitForScript", "unknown"):
             self.assertEqual(adapter.child_tool_guard(dict(event, tool_name=tool))["decision"], "block")
-        self.assertEqual(adapter.child_tool_guard(dict(event, tool_name="Script")), {})
         header["title"] = "unidentified"
         write()
         with self.assertRaisesRegex(ValueError, "cannot identify"):

@@ -179,9 +179,9 @@ def child_tool_guard(event):
             or record["selected"]["target"] != target.lower()):
         raise ValueError("native child differs from its active assignment")
     allowed = {tool for action in record["selected"]["permissions"] for tool in TOOLS[action]}
-    # Factory also checks underlying calls made by Script. These wrappers have
-    # no direct filesystem or network access; every external effect uses a tool.
-    if event.get("tool_name") in allowed | {"Script", "WaitForScript"}:
+    # Factory submits native calls made inside Script to PreToolUse as well.
+    # No generic scripting or background-job tool is a declared role action.
+    if event.get("tool_name") in allowed:
         return {}
     return {"decision": "block", "reason": "This tool is outside the selected product role's permissions."}
 
