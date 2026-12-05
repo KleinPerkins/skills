@@ -61,6 +61,7 @@ REPORT_SCHEMA = object_schema({
 P3_ACTION_SCHEMA = object_schema({
     'actions': {'type': 'array', 'maxItems': REPORT_ITEM_LIMIT, 'items': object_schema({
         'id': {'type': 'string', 'pattern': '^' + FINDING_ID + '$'},
+        'title': {'type': 'string', 'minLength': 1, 'maxLength': TITLE_LIMIT},
         **dict.fromkeys(('remaining_gap', 'proposed_change', 'acceptance'),
                         {'type': 'string', 'minLength': 1, 'maxLength': EVIDENCE_LIMIT}),
     })},
@@ -73,8 +74,10 @@ def validate_p3_actions(result, findings):
             'invalid P3 assessment')
     remaining = {finding['id'] for finding in findings}
     for action in result['actions']:
-        require(isinstance(action, dict) and set(action) == {'id', 'remaining_gap', 'proposed_change', 'acceptance'}
+        require(isinstance(action, dict)
+                and set(action) == {'id', 'title', 'remaining_gap', 'proposed_change', 'acceptance'}
                 and matching(action['id'], FINDING_ID) and action['id'] in remaining
+                and bounded_text(action['title'], TITLE_LIMIT) and '\n' not in action['title']
                 and all(bounded_text(action[key], EVIDENCE_LIMIT)
                         for key in ('remaining_gap', 'proposed_change', 'acceptance')),
                 'invalid P3 action')

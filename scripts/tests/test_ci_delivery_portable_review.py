@@ -33,7 +33,8 @@ def finding(severity):
 
 
 def action():
-    return {'id': 'empty-input', 'remaining_gap': 'calc([]) prints the nonempty-input hint',
+    return {'id': 'empty-input', 'title': 'Print the correct message for empty input',
+            'remaining_gap': 'calc([]) prints the nonempty-input hint',
             'proposed_change': 'Print the documented message when the list is empty',
             'acceptance': 'Call calc([]) and assert stdout is the documented empty-input message'}
 
@@ -399,6 +400,7 @@ class P3IssuesTests(unittest.TestCase):
             api.pages.return_value = []
             self.assertEqual(followups.file_issues(api, 2), 1)
             body = api.request.call_args.args[2]['body']
+            self.assertEqual(api.request.call_args.args[2]['title'], action()['title'])
             self.assertIn(action()['acceptance'], body)
             self.assertIn(action()['proposed_change'], body)
             self.assertIn('When it happens', body)

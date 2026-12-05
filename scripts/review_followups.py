@@ -101,7 +101,7 @@ def file_issues(api, number):
                               ('Change to make', action['proposed_change']), ('Acceptance check', action['acceptance'])]:
             parts.append('### ' + title + '\n\n' + '\n'.join('    ' + line for line in detail.splitlines()))
         result = api.request(prefix + '/issues', 'POST', {
-            'title': finding['title'].replace('@', '＠'), 'body': '\n\n'.join(parts)})
+            'title': action['title'].replace('@', '＠'), 'body': '\n\n'.join(parts)})
         require(isinstance(result, dict) and type(result.get('number')) is int,
                 'P3 issue write is unconfirmed')
         filed += 1
