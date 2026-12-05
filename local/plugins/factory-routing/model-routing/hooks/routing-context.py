@@ -79,9 +79,10 @@ ROUTING_CONTEXT = (
     "classifier and specialists. Relay the results to the Workstream orchestrator.\n\n"
     "For both modes: Follow route-work and verify actual model identities. Use only "
     "generic role and complexity signals for classification. Wait for each local job to "
-    "return before starting another. Report local provider or model failures. A cloud "
-    "coding exception requires explicit operator consent and a separate operator-started "
-    "session.\n\n"
+    "return before starting another. Report local provider or model failures. Follow "
+    "the active portable fleet for work approved for its providers. For a project with "
+    "no portable selection, a cloud coding exception requires explicit operator consent "
+    "and a separate operator-started session.\n\n"
 )
 
 

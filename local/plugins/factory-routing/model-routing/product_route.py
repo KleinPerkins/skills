@@ -33,11 +33,27 @@ def cli_output(command):
     return result.stdout
 
 
-def verify_bindings(catalog, members, plugin_root, project):
+def check_named_fleet(catalog, known, fleet):
+    """Keep the published provider and capacity limits for the two named fleets."""
+    if fleet not in {"factory-codex@1", "factory-local-first@1"}:
+        return
+    requested = catalog["fleets"][fleet]
+    published = known["fleets"][fleet]
+    if requested["limit"] > published["limit"]:
+        raise ValueError(f"{fleet} cannot exceed its published concurrency limit")
+    for slot, definition in requested["slots"].items():
+        published_members = published["slots"].get(slot, {}).get("members", [])
+        allowed = {resolve(known, member)["provider"] for member in published_members}
+        if any(resolve(catalog, member)["provider"] not in allowed for member in definition["members"]):
+            raise ValueError(f"{fleet} slot {slot} must use its published providers")
+
+
+def verify_bindings(catalog, members, plugin_root, project, *, fleet=None):
     """Qualify the exact rendered targets this adapter is able to apply."""
     if not (plugin_root / "product-routing" / "runtime" / "routing.py").is_file():
         raise ValueError("select from the installed Factory plugin after the reviewed bootstrap; source supports migrate-v1 and offline catalog validation")
     known = baseline(plugin_root, plugin_root / "product-routing/definitions")
+    check_named_fleet(catalog, known, fleet)
     profiles = [resolve(catalog, member) for member in sorted(set(members))]
     droid = native_runtime(cli_output)
     local_targets = {p["deployment"].split("@")[0] for p in profiles if p["provider"] == "lm-studio"}
@@ -91,7 +107,7 @@ def select(store, project, catalog, fleet, router, expected, root=ROOT):
     router = router or (current or initial)["router"]
     validate_pair(catalog, fleet, router)
     members = {m for slot in catalog["fleets"][fleet]["slots"].values() for m in slot["members"]}
-    verify_bindings(catalog, members, root, project)
+    verify_bindings(catalog, members, root, project, fleet=fleet)
     # Catch changes between native validation and publication, including partial switches.
     revision = expected if expected is not None else (current["revision"] if current else 0)
     return store.select(name, catalog, fleet=fleet, router=router, expected_revision=revision)

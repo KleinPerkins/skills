@@ -163,6 +163,27 @@ class AdapterTests(unittest.TestCase):
             self.select(fleet="factory-local-first@1")
         self.assertEqual(self.store.selection(self.scope)["fleet"], "factory-baseline@1")
 
+    def test_private_catalog_cannot_add_a_provider_to_a_named_fleet(self):
+        selected = self.select()
+        for fleet, slot, alternate in (
+            ("factory-codex@1", "implement", "routing-local-simple-code@1"),
+            ("factory-local-first@1", "classify", "routing-classifier@1"),
+        ):
+            with self.subTest(fleet=fleet):
+                catalog = copy.deepcopy(self.catalog)
+                catalog["fleets"][fleet]["slots"][slot]["members"].append(alternate)
+                with self.assertRaisesRegex(ValueError, "published providers"):
+                    self.select(catalog, fleet=fleet)
+                self.assertEqual(self.store.selection(self.scope), selected)
+
+    def test_private_catalog_cannot_raise_local_first_concurrency(self):
+        selected = self.select()
+        catalog = copy.deepcopy(self.catalog)
+        catalog["fleets"]["factory-local-first@1"]["limit"] = 2
+        with self.assertRaisesRegex(ValueError, "published concurrency limit"):
+            self.select(catalog, fleet="factory-local-first@1")
+        self.assertEqual(self.store.selection(self.scope), selected)
+
     def test_invalid_settings_and_wrong_droid_permissions_leave_current_pair_active(self):
         self.select()
         broken = copy.deepcopy(self.catalog)
