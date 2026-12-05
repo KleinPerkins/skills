@@ -234,6 +234,11 @@ class AdapterTests(unittest.TestCase):
         path = self.native_child(marker)
         event = dict(hook_event_name="PreToolUse", session_id=path.stem, transcript_path=str(path),
                      cwd=str(self.project), tool_name="Read")
+        folder_mode = path.parent.stat().st_mode & 0o777
+        path.parent.chmod(0o770)
+        with self.assertRaisesRegex(ValueError, "protected from other writers"):
+            adapter.child_tool_guard(event)
+        path.parent.chmod(folder_mode)
         alias = path.with_suffix(".alias")
         os.link(path, alias)
         with self.assertRaisesRegex(ValueError, "singly linked"):
@@ -249,6 +254,17 @@ class AdapterTests(unittest.TestCase):
         replacement.replace(path)
         with self.assertRaisesRegex(ValueError, "changed after registration"):
             adapter.child_tool_guard(event)
+
+    def test_native_stop_arrives_in_the_parent_and_verifies_the_distinct_child(self):
+        self.select()
+        marker = self.start("product-requirements")["hookSpecificOutput"]["updatedInput"]["description"]
+        native = self.native_child(marker)
+        stop = dict(hook_event_name="SubagentStop", cwd=str(self.project), task_name=marker, task_result="verified")
+        adapter.handle(dict(stop, session_id=native.stem))
+        self.assertEqual(self.store.inspect(marker.split("/")[1])["status"], "running")
+        adapter.handle(dict(stop, session_id=self.parent_id))
+        self.assertEqual(self.store.inspect(marker.split("/")[1])["status"], "finished")
+        self.assertFalse(self.store.active(self.scope))
 
     def test_factory_runtime_uses_the_signed_application_for_inventory(self):
         calls = []

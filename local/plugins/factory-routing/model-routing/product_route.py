@@ -266,6 +266,10 @@ def handle(event, root=ROOT):
         return {}
     hook = event.get("hook_event_name")
     if hook == "SubagentStop":
+        # Factory delivers SubagentStop to the parent, including when a
+        # background child finishes. Its session_id belongs to that parent.
+        # verify_return separately checks the registered child's own header
+        # and settings. See https://docs.factory.com/harness/hooks#task-subagents.
         if str(event.get("task_name", "")).startswith("factory-validation/"):
             check_validation(state_path().with_name("factory-session-origins.sqlite3"), scope(event.get("cwd")),
                              event.get("session_id"), event["task_name"], finish=True)

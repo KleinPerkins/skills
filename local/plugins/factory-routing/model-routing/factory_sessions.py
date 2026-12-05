@@ -62,7 +62,24 @@ def native_path(sid, transcript):
 
 
 def native_file(path):
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    home = Path.home()
+    relative = path.relative_to(home)
+    if relative.parts[:2] != (".factory", "sessions") or ".." in relative.parts:
+        raise ValueError("native session file is outside the Factory session directory")
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
+    parent = os.open(home, flags)
+    try:
+        for name in (*relative.parts[:-1], None):
+            directory = os.fstat(parent)
+            if directory.st_uid != os.getuid() or directory.st_mode & 0o022:
+                raise ValueError("native session directory must be owned by the user and protected from other writers")
+            if name is not None:
+                child = os.open(name, flags, dir_fd=parent)
+                os.close(parent)
+                parent = child
+        fd = os.open(relative.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    finally:
+        os.close(parent)
     stream = os.fdopen(fd, "rb")
     info = os.fstat(fd)
     if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
