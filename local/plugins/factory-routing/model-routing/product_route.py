@@ -21,6 +21,12 @@ from factory_sessions import check_validation, native_path, origin, session_head
 from routing import open_store, state_path
 
 
+PROGRESS_NOTICE = (
+    "Factory hook reports and assignment status document routing and progress only. "
+    "Use the repository's own process and evidence for protected review, merge, signing, and release."
+)
+
+
 def scope(directory):
     if not directory or not Path(directory).is_absolute() or not Path(directory).is_dir():
         raise ValueError("Factory requires an existing absolute project directory")
@@ -149,7 +155,7 @@ def context(directory):
             "its usual job. To declare complexity, start its prompt with 'Product intent: <matching intent> "
             "<routine|complex>' on its own line. Use generic signals only for classification. Verify the actual child "
             "model and return the evidence to the caller. Available intents: "
-            + ", ".join(sorted({r["intent"] for r in rules})) + ".")
+            + ", ".join(sorted({r["intent"] for r in rules})) + ". " + PROGRESS_NOTICE)
 
 
 def session_key(event):
@@ -160,6 +166,7 @@ def session_key(event):
 
 
 def remember_origin(event):
+    """Remember the harness's reported relationship for cooperative dispatch checks."""
     if not state_path().exists():
         return {}
     project_scope = scope(event.get("cwd"))
@@ -177,7 +184,7 @@ def remember_origin(event):
 
 
 def child_tool_guard(event):
-    """Bind this child to its actual assignment before allowing a native tool."""
+    """Check the reported child and its tools against the pinned assignment."""
     if event.get("hook_event_name") != "PreToolUse" or not state_path().exists():
         return {}
     project_scope = scope(event.get("cwd"))
@@ -276,7 +283,8 @@ def prepare(store, event, tool, selection, project, root):
                 raise ValueError(f"native candidate unavailable: {error}; {record['reason']}") from error
             continue
         marker = f"product/{token}/{record['attempt']}"
-        body = (charter_text(record) + "\nIn Factory Script mode, submit one permitted native call per message "
+        body = (charter_text(record) + "\n" + PROGRESS_NOTICE
+                + "\nIn Factory Script mode, submit one permitted native call per message "
                 'using text(await tools.Tool({"key":"value"})) with literal JSON arguments.\n\nWork packet\n' + prompt)
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {
             "description": marker, "subagent_type": selected["target"], "prompt": body}}}
@@ -305,13 +313,11 @@ def handle(event, root=ROOT):
             record = store.inspect(marker[1])
             if record["scope"] != scope(event.get("cwd")):
                 raise ValueError("native completion belongs to a different project")
-            if event.get("task_error") or not event.get("task_result"):
-                store.abandon(marker[1], int(marker[2]))
-            else:
-                if record["status"] == "running":
-                    verify_return(state_path().with_name("factory-session-origins.sqlite3"),
-                                  record["scope"], event["session_id"], event["task_name"], record["selected"])
-                store.finish(marker[1], int(marker[2]))
+            succeeded = not event.get("task_error") and bool(event.get("task_result"))
+            if succeeded and record["status"] == "running":
+                verify_return(state_path().with_name("factory-session-origins.sqlite3"),
+                              record["scope"], event["session_id"], event["task_name"], record["selected"])
+            store.report_stop(marker[1], int(marker[2]), source="factory-hook", succeeded=succeeded)
         return {}
     if hook != "PreToolUse" or event.get("tool_name") != "Task":
         return {}

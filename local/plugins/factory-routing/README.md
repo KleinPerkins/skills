@@ -68,7 +68,7 @@ and pass it as `--catalog` when selecting the fleet and router.
 An operator can change a fleet, router or supported setting in a private catalog.
 The Factory adapter checks each selected role charter against its installed release.
 Changing a role's decision rights or instructions goes through a reviewed catalog update.
-The opt-in adapter validates the Factory-signed desktop Droid executable and its qualified version (1.28.0) before dispatch.
+The opt-in adapter validates the Factory-signed desktop Droid executable and its qualified version (1.28.0) before dispatch. The signature identifies the executable. Hook events and session files are local reports that another process under the same login can imitate.
 
 Factory includes skill loading and task-list tools in native droids. The plugin checks
 each routed child's tool call against its pinned role, including calls through Script.
@@ -80,6 +80,10 @@ Each native call must match that record, its session header and, for a routed ch
 The adapter checks the child's recorded model and provider before allowing a tool and again before accepting its returned result. This also covers children that only return text.
 Factory owns its built-in scrutiny and user-testing workers. In a selected project the adapter records each requested validator, binds the dispatch to one child of that parent, and releases the existing serial slot using the original call. The parent retains ownership of the Mission gate.
 Factory reports startup and child-stop hook errors as warnings. A missing origin blocks a routed tool call. A missing or mismatched completion leaves the assignment open for reconciliation.
+A stop report records `product-routing-progress/v1` with source `factory-hook` and releases local
+routing capacity. The adapter does not store the report text as evidence. Use these records
+for routing and progress. Require repository-owned evidence and procedures for protected
+review, merge, signing, and release.
 An unrecognized session must resume or receive an ordinary root prompt before its tools can run.
 The parent orchestrator keeps its own tools. [Factory subagents](https://docs.factory.com/harness/subagents)
 and [Factory hooks](https://docs.factory.com/harness/hooks) describe the two native interfaces.

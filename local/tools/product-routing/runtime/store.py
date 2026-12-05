@@ -284,17 +284,23 @@ class Store:
             self._save(db, record)
             return record
 
-    def _terminal(self, assignment, expected_attempt, status):
+    def _terminal(self, assignment, expected_attempt, status, *, report_source=None):
         with self._transaction() as db:
             record = self._guard(db, assignment, expected_attempt, allow_terminal=True)
             if record["status"] == status:
                 return record
             if record["status"] in ("finished", "handed-off", "abandoned"):
                 raise ValueError("assignment is already terminal with a different outcome")
-            if status == "finished" and record["status"] != "running":
-                raise ValueError("only a running assignment can finish successfully")
+            if record["status"] != "running":
+                if report_source is not None:
+                    raise ValueError("only a running assignment can accept a stop report")
+                if status == "finished":
+                    raise ValueError("only a running assignment can finish successfully")
             self._history(record, status)
             record["status"] = status
+            if report_source is not None:
+                record["progress"] = {"schema": "product-routing-progress/v1", "source": report_source,
+                                      "outcome": status}
             self._save(db, record)
             return record
 
@@ -304,6 +310,14 @@ class Store:
     def abandon(self, assignment, expected_attempt):
         """Release only after the caller confirms the dispatched packet stopped."""
         return self._terminal(assignment, expected_attempt, "abandoned")
+
+    def report_stop(self, assignment, expected_attempt, *, source, succeeded):
+        """Record a harness report as local progress and release routing capacity."""
+        _name(source, "report source")
+        if type(succeeded) is not bool:
+            raise ValueError("reported outcome must be a boolean")
+        status = "finished" if succeeded else "abandoned"
+        return self._terminal(assignment, expected_attempt, status, report_source=source)
 
     def handoff(self, assignment, expected_attempt, catalog, task):
         validate(catalog)

@@ -72,6 +72,12 @@ class ReceiptTests(unittest.TestCase):
         bad=copy.deepcopy(self.comment);bad['user']['id']=999
         with self.assertRaises(gate.Rejected):self.choose([bad])
         self.assertEqual(self.choose([bad,self.comment]),self.receipt)
+    def test_factory_progress_cannot_satisfy_repository_review(self):
+        progress = dict(schema='product-routing-progress/v1', source='factory-hook', outcome='finished')
+        for body in (json.dumps(progress), gate.MARKER + json.dumps(progress)):
+            with self.subTest(body=body), self.assertRaises(gate.Rejected):
+                self.choose([dict(self.comment, body=body)])
+
     def test_edited_unknown_oversized_receipts_fail_closed(self):
         for change in [dict(updated_at='2026-11-15T12:00:00Z'),dict(body=gate.MARKER+'x'*60000),dict(body=gate.MARKER+'{}')]:
             with self.subTest(change=str(change)[:70]):

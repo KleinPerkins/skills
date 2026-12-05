@@ -13,7 +13,7 @@ from store import private_database
 
 
 def validation_dispatch(path, scope, parent, tool):
-    """Give the native Mission validator a single-child dispatch receipt."""
+    """Record a single-child dispatch for the Mission validation slot."""
     private_database(path)
     marker = "factory-validation/" + str(uuid.uuid4())
     with closing(sqlite3.connect(path, timeout=5)) as db, db:
@@ -154,7 +154,7 @@ def verify_child_model(path, selected):
 
 
 def verify_return(path, scope, parent, marker, selected):
-    """A response-only child may finish without ever making a tool call."""
+    """Check the local records for a child, including one that used no tools."""
     private_database(path)
     with closing(sqlite3.connect(path, timeout=5)) as db:
         has_transcripts = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='transcripts'").fetchone()

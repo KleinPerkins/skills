@@ -85,8 +85,9 @@ class AdapterTests(unittest.TestCase):
     def stop(self, marker, **fields):
         if not fields and self.store.inspect(marker.split("/")[1])["status"] == "running":
             self.native_child(marker)
+        fields.setdefault("task_result", "Returned evidence")
         return adapter.handle(dict(hook_event_name="SubagentStop", session_id=self.parent_id, cwd=str(self.project),
-                                   task_name=marker, task_result="Returned evidence", **fields), self.root)
+                                   task_name=marker, **fields), self.root)
 
     def test_unselected_project_uses_existing_native_path(self):
         self.assertEqual(self.start(), {})
@@ -127,6 +128,23 @@ class AdapterTests(unittest.TestCase):
         self.stop(marker)
         self.stop(marker)
         self.assertEqual(self.store.inspect(key)["status"], "finished")
+        self.assertFalse(self.store.active(self.scope))
+
+    def test_factory_review_result_is_recorded_as_routing_progress(self):
+        self.select()
+        call = self.start("routing-local-review")["hookSpecificOutput"]["updatedInput"]
+        marker = call["description"]
+        self.assertIn(adapter.PROGRESS_NOTICE, call["prompt"])
+        self.assertIn(adapter.PROGRESS_NOTICE, adapter.context(str(self.project)))
+        self.native_child(marker)
+        report = "Example worker verdict that claims repository approval."
+        self.stop(marker, task_result=report, approval={"release": True})
+        record = self.store.inspect(marker.split("/")[1])
+        self.assertEqual(record["status"], "finished")
+        self.assertEqual(record["progress"], {"schema": "product-routing-progress/v1",
+                                              "source": "factory-hook", "outcome": "finished"})
+        self.assertNotIn(report, json.dumps(record))
+        self.assertNotIn("approval", record)
         self.assertFalse(self.store.active(self.scope))
 
     def test_codex_fleet_dispatches_work_formerly_assigned_to_local_profiles(self):
@@ -387,7 +405,10 @@ class AdapterTests(unittest.TestCase):
         call = self.start()["hookSpecificOutput"]["updatedInput"]
         self.assertIn("brief verdict", call["prompt"])
         self.stop(call["description"], task_error="fixture failure")
-        self.assertEqual(self.store.inspect(call["description"].split("/")[1])["status"], "abandoned")
+        record = self.store.inspect(call["description"].split("/")[1])
+        self.assertEqual(record["status"], "abandoned")
+        self.assertEqual(record["progress"], {"schema": "product-routing-progress/v1",
+                                              "source": "factory-hook", "outcome": "abandoned"})
 
     def test_redefining_an_installed_charter_is_refused(self):
         self.select()

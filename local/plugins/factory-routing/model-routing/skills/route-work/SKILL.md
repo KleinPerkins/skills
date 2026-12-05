@@ -34,4 +34,6 @@ acceptance, delivery, or maintenance, request the matching `product-orchestratio
 `product-requirements`, `product-acceptance`, `product-delivery`, or
 `product-maintenance` droid. Stay within the selected droid's data destination
 and tool permissions. A missing child result leaves the reservation open. Verify
-the child's execution has stopped before recovering that assignment.
+the child's execution has stopped before recovering that assignment. Use Factory
+reports for routing and progress. Follow the repository's own process and evidence
+for protected review, merge, signing, and release.

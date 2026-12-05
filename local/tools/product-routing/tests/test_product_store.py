@@ -208,6 +208,21 @@ class StoreTests(unittest.TestCase):
         done = self.store.finish(claimed["assignment"], 2)
         self.assertEqual(self.store.finish(claimed["assignment"], 2), done)
 
+    def test_stop_reports_cannot_release_queued_or_stale_assignments(self):
+        started = self.begin()
+        queued = self.begin()
+        renewed = self.store.retry(started["assignment"], 1)
+        with self.assertRaisesRegex(ValueError, "stale attempt"):
+            self.store.report_stop(started["assignment"], 1, source="fixture-hook", succeeded=True)
+        with self.assertRaisesRegex(ValueError, "running assignment"):
+            self.store.report_stop(queued["assignment"], 1, source="fixture-hook", succeeded=False)
+        self.assertEqual(self.store.inspect(queued["assignment"]), queued)
+        self.assertEqual(self.store.inspect(started["assignment"]), renewed)
+        done = self.store.finish(started["assignment"], 2)
+        self.assertNotIn("progress", done)
+        self.assertEqual(self.store.report_stop(started["assignment"], 2, source="fixture-hook",
+                                                succeeded=True), done)
+
     def test_handoff_atomic_release_new_selection_and_idempotency(self):
         old = self.begin()
         self.store.select("work", self.catalog, fleet="alternate@1")
