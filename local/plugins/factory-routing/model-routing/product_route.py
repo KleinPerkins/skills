@@ -256,7 +256,7 @@ def prepare(store, event, tool, selection, project, root):
         if match[1] != intent:
             raise ValueError("use the droid for the requested product intent")
         complexity = match[2]
-    # Preserve the native caller's permission ceiling and data destination.
+    # Preserve the caller's tool ceiling and approved inference provider.
     task = {"intent": intent, "complexity": complexity, "capabilities": native["capabilities"], "permissions": native["permissions"]}
     parent = session_key(event)
     use_id = task_use_id(event["session_id"], event.get("transcript_path"), tool)
@@ -321,7 +321,7 @@ def handle(event, root=ROOT):
             record = store.inspect(marker[1])
             if record["scope"] != scope(event.get("cwd")):
                 raise ValueError("native completion belongs to a different project")
-            if succeeded and record["status"] == "running":
+            if record["status"] == "running":
                 verify_return(state_path().with_name("factory-session-origins.sqlite3"),
                               record["scope"], event["session_id"], event["task_name"], record["selected"])
             store.report_stop(marker[1], int(marker[2]), source="factory-hook", succeeded=succeeded)

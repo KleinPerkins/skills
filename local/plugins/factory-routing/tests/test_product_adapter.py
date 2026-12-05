@@ -586,7 +586,12 @@ class AdapterTests(unittest.TestCase):
         self.select(c)
         call = self.start()["hookSpecificOutput"]["updatedInput"]
         self.assertIn("brief verdict", call["prompt"])
-        self.stop(call["description"], task_error="fixture failure")
+        marker = call["description"]
+        with self.assertRaisesRegex(ValueError, "exactly one registered"):
+            self.stop(marker, task_error="fixture failure")
+        self.assertTrue(self.store.active(self.scope))
+        self.native_child(marker)
+        self.stop(marker, task_error="fixture failure")
         record = self.store.inspect(call["description"].split("/")[1])
         self.assertEqual(record["status"], "abandoned")
         self.assertEqual(record["progress"], {"schema": "product-routing-progress/v1",
