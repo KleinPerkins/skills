@@ -77,6 +77,8 @@ into a fixed wrapper. General scripts and background waits are refused. Native
 tool-mode compatibility must be qualified on the installed Factory version.
 Factory's root prompt and child start events establish the session's origin in private adapter state.
 Each native call must match that record, its session header and, for a routed child, the parent's assignment.
+The adapter records the first routed target and assignment marker it observes for the child.
+Subsequent display title changes do not reassign the child or its result.
 The adapter checks the child's recorded model and provider before allowing a tool and again before accepting its returned result. This also covers children that only return text.
 Factory owns its built-in scrutiny and user-testing workers. In a selected project the adapter records each requested validator, binds the dispatch to one child of that parent, and releases the existing serial slot using the original call. The parent retains ownership of the Mission gate.
 Factory reports startup and child-stop hook errors as warnings. A missing origin blocks a routed tool call. A missing or mismatched completion leaves the assignment open for reconciliation.

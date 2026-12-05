@@ -260,8 +260,7 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(adapter.child_tool_guard(dict(event, tool_name=tool))["decision"], "block")
         header["title"] = "unidentified"
         write()
-        with self.assertRaisesRegex(ValueError, "cannot identify"):
-            adapter.child_tool_guard(dict(event, tool_name="Skill"))
+        self.assertEqual(adapter.child_tool_guard(dict(event, tool_name="Skill"))["decision"], "block")
         del header["callingSessionId"]
         del header["callingToolUseId"]
         write()
@@ -335,6 +334,26 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changed after registration"):
             adapter.child_tool_guard(event)
 
+    def test_child_title_changes_cannot_reassign_tools_or_completion(self):
+        self.select()
+        first = self.start("product-requirements")["hookSpecificOutput"]["updatedInput"]["description"]
+        second = self.start("routing-architecture")["hookSpecificOutput"]["updatedInput"]["description"]
+        path = self.native_child(first)
+        header = json.loads(path.read_bytes())
+        header["title"] = "Routing-architecture: " + second
+        replacement = path.with_suffix(".replacement")
+        replacement.write_text(json.dumps(header) + "\n")
+        replacement.replace(path)
+
+        event = dict(hook_event_name="PreToolUse", session_id=path.stem, transcript_path=str(path), cwd=str(self.project))
+        self.assertEqual(adapter.child_tool_guard(dict(event, tool_name="ApplyPatch"))["decision"], "block")
+        self.assertEqual(adapter.child_tool_guard(dict(event, tool_name="Read")), {})
+        with self.assertRaisesRegex(ValueError, "exactly one registered"):
+            self.stop(second, task_error=None)
+        self.assertEqual(self.store.inspect(second.split("/")[1])["status"], "running")
+        self.stop(first, task_error=None)
+        self.assertEqual(self.store.inspect(first.split("/")[1])["status"], "finished")
+
     def test_native_stop_arrives_in_the_parent_and_verifies_the_distinct_child(self):
         self.select()
         marker = self.start("product-requirements")["hookSpecificOutput"]["updatedInput"]["description"]
@@ -386,7 +405,7 @@ class AdapterTests(unittest.TestCase):
                                          calling_session_id=self.parent_id, transcript_path=str(path)))
             return dict(hook_event_name="PreToolUse", session_id=sid, cwd=str(self.project),
                         transcript_path=str(path), tool_name="Read")
-        with self.assertRaisesRegex(ValueError, "missing native Mission validator dispatch"):
+        with self.assertRaisesRegex(ValueError, "cannot identify this child"):
             adapter.child_tool_guard(child("inspection"))
         confirmed = child(marker)
         self.assertEqual(adapter.child_tool_guard(confirmed), {})

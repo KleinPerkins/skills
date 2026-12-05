@@ -12,6 +12,10 @@ import uuid
 from store import private_database
 
 
+PRODUCT_MARKER = re.compile(r"product/([a-f0-9]{24}-[a-f0-9-]{36})/([1-9][0-9]*)")
+VALIDATION_MARKER = re.compile(r"factory-validation/[0-9a-f-]{36}")
+
+
 def validation_dispatch(path, scope, parent, tool):
     """Record a single-child dispatch for the Mission validation slot."""
     private_database(path)
@@ -36,7 +40,7 @@ def validation_fingerprint(path, scope, parent, marker):
 
 
 def check_validation(path, scope, parent, marker, *, target=None, child=None, finish=False):
-    if not re.fullmatch(r"factory-validation/[0-9a-f-]{36}", marker):
+    if not VALIDATION_MARKER.fullmatch(marker):
         raise ValueError("missing native Mission validator dispatch receipt")
     private_database(path)
     with closing(sqlite3.connect(path, timeout=5)) as db, db:
@@ -89,6 +93,20 @@ def native_file(path):
     return stream
 
 
+def pinned_dispatch(db, scope, sid, title):
+    """Remember the first routed target and marker, independent of later display titles."""
+    db.execute("CREATE TABLE IF NOT EXISTS child_dispatch (scope TEXT, sid TEXT, target TEXT, marker TEXT, "
+               "PRIMARY KEY (scope,sid))")
+    if isinstance(title, str):
+        target, _, marker = title.partition(": ")
+        target = target.lower()
+        if (re.fullmatch(r"[a-z][a-z0-9-]{0,79}", target)
+                and (PRODUCT_MARKER.fullmatch(marker) or VALIDATION_MARKER.fullmatch(marker))):
+            db.execute("INSERT OR IGNORE INTO child_dispatch VALUES (?,?,?,?)", (scope, sid, target, marker))
+    return db.execute("SELECT target,marker FROM child_dispatch WHERE scope=? AND sid=?",
+                      (scope, sid)).fetchone() or ("", "")
+
+
 def read_pinned_header(db, scope, sid, stream):
     header = json.loads(stream.readline(64 * 1024))
     if header.get("type") != "session_start" or header.get("id") != sid:
@@ -102,6 +120,8 @@ def read_pinned_header(db, scope, sid, stream):
     saved = db.execute("SELECT digest FROM session_headers WHERE scope=? AND sid=?", (scope, sid)).fetchone()
     if saved[0] != digest:
         raise ValueError("native session identity changed after registration")
+    header["dispatch"] = (pinned_dispatch(db, scope, sid, header.get("title"))
+                          if header.get("callingSessionId") else ("", ""))
     return header
 
 
@@ -166,12 +186,12 @@ def verify_return(path, scope, parent, marker, selected):
         if not transcript.is_file():
             continue
         header = session_header(path, scope, sid, transcript)
-        target, _, task = str(header.get("title", "")).partition(": ")
+        target, task = header.get("dispatch", ("", ""))
         if task == marker:
             if (header.get("type") != "session_start" or header.get("id") != sid
                     or header.get("callingSessionId") != parent or not header.get("callingToolUseId")
                     or scope != "factory:" + str(Path(header.get("cwd", "")).resolve(strict=True))
-                    or target.lower() != selected["target"]):
+                    or target != selected["target"]):
                 raise ValueError("returned child differs from its assigned native identity")
             matches.append(transcript)
     if len(matches) != 1:

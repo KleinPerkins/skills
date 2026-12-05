@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 from factory_seed import CORE, PRODUCT_INTENTS, V1, baseline, default_selection, native_tools, product_droid
 from catalog import read_json, resolve, validate, validate_pair
 from factory_models import LOCAL, host_models, native_runtime, native_script_call, verify_deepseek, verify_linked
-from factory_sessions import check_validation, native_path, origin, session_header, validation_dispatch, verify_child_model, verify_return
+from factory_sessions import PRODUCT_MARKER, check_validation, native_path, origin, session_header, validation_dispatch, verify_child_model, verify_return
 from routing import open_store, state_path
 
 
@@ -195,28 +195,27 @@ def child_tool_guard(event):
     # record is needed; never read prompts, messages or tool results.
     sid = event.get("session_id", "")
     path = native_path(sid, event.get("transcript_path"))
-    header = session_header(state_path().with_name("factory-session-origins.sqlite3"), project_scope, sid, path)
+    database = state_path().with_name("factory-session-origins.sqlite3")
+    parent = origin(database, project_scope, sid)
+    header = session_header(database, project_scope, sid, path)
     if header.get("type") != "session_start" or header.get("id") != sid or scope(header.get("cwd")) != project_scope:
         raise ValueError("native session identity differs from its header")
-    parent = origin(state_path().with_name("factory-session-origins.sqlite3"), project_scope, sid)
     if parent != header.get("callingSessionId") or (bool(parent) != bool(header.get("callingToolUseId"))):
         raise ValueError("Factory session header disagrees with its registered native origin")
     if not parent:
         return {}
     parent_key = session_key({"session_id": parent})
-    title = header.get("title", "")
-    target, _, marker = title.partition(": ")
-    match = re.fullmatch(r"product/([a-f0-9]{24}-[a-f0-9-]{36})/([1-9][0-9]*)", marker)
+    target, marker = header["dispatch"]
+    match = PRODUCT_MARKER.fullmatch(marker)
     if not match:
-        if target.lower() not in {"scrutiny-feature-reviewer", "user-testing-flow-validator"}:
+        if target not in {"scrutiny-feature-reviewer", "user-testing-flow-validator"}:
             raise ValueError("cannot identify this child of the active routing assignment")
-        check_validation(state_path().with_name("factory-session-origins.sqlite3"), project_scope, parent,
-                         marker, target=target.lower(), child=sid)
+        check_validation(database, project_scope, parent, marker, target=target, child=sid)
         return {}
     record = store.inspect(match[1])
     if (not match[1].startswith(parent_key + "-") or record["scope"] != project_scope
             or record["attempt"] != int(match[2]) or record["status"] != "running"
-            or record["selected"]["target"] != target.lower()):
+            or record["selected"]["target"] != target):
         raise ValueError("native child differs from its active assignment")
     verify_child_model(path, record["selected"])
     allowed = native_tools(record["selected"]["provider"], record["selected"]["permissions"])
@@ -306,8 +305,7 @@ def handle(event, root=ROOT):
             check_validation(state_path().with_name("factory-session-origins.sqlite3"), scope(event.get("cwd")),
                              event.get("session_id"), event["task_name"], finish=True)
             return {}
-        marker = re.fullmatch(r"product/([a-f0-9]{24}-[a-f0-9-]{36})/([1-9][0-9]*)",
-                              str(event.get("task_name", "")))
+        marker = PRODUCT_MARKER.fullmatch(str(event.get("task_name", "")))
         if marker and marker[1].startswith(session_key(event) + "-"):
             store = open_store()
             record = store.inspect(marker[1])
