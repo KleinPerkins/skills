@@ -9,6 +9,7 @@ import sqlite3
 import stat
 import uuid
 
+from factory_models import check_deepseek_binding
 from store import private_database
 
 
@@ -227,6 +228,9 @@ def verify_child_model(path, selected):
     if (not isinstance(saved, dict) or saved.get("model") != selected["model"]
             or saved.get("providerLock") != locks[selected["provider"]]):
         raise ValueError("executing Factory child model or provider differs from its assignment")
+    if selected["provider"] == "deepseek":
+        # The local child settings report the alias, without the endpoint.
+        check_deepseek_binding(selected["model"], Path.home() / ".factory/settings.json")
 
 
 def returned_child(path, scope, parent, marker, expected_target):

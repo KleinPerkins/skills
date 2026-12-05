@@ -58,6 +58,8 @@ including coding and review. Selecting `factory-local-first@1` keeps the local
 implementation, review, delivery, maintenance and tooling profiles. It uses
 DeepSeek V4.1 Flash for classification and DeepSeek V4 Pro for its other cloud slots.
 Configure the two DeepSeek custom models in Factory before selecting that fleet.
+The adapter checks the configured endpoint before dispatch, at child tool calls,
+and when it receives a result.
 The Codex and local-first fleets keep their published provider choices and concurrency limits
 when selected from a private catalog.
 The selected fleet applies to portable role assignments. Factory's native session

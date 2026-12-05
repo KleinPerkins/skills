@@ -93,20 +93,30 @@ DEEPSEEK = {
 }
 
 
-def verify_deepseek(droid, model, permissions, settings, run, inventories):
+def check_deepseek_binding(model, settings):
+    """Validate the configured DeepSeek destination and return its display label."""
     if model not in DEEPSEEK:
         raise ValueError("unqualified DeepSeek deployment")
     label, upstream = DEEPSEEK[model]
-    rows = [row for row in json.loads(settings.read_bytes()).get("customModels", [])
-            if isinstance(row, dict) and row.get("displayName") == label]
+    config = json.loads(settings.read_bytes())
+    entries = config.get("customModels") if isinstance(config, dict) else None
+    if not isinstance(entries, list):
+        raise ValueError("Factory custom model settings are invalid")
+    rows = [row for row in entries if isinstance(row, dict) and row.get("displayName") == label]
     if len(rows) != 1:
         raise ValueError("Factory requires one configured DeepSeek model for " + label)
     entry = rows[0]
-    endpoint = urlsplit(entry.get("baseUrl", ""))
+    url = entry.get("baseUrl")
+    endpoint = urlsplit(url if isinstance(url, str) else "")
     if (entry.get("model") != upstream or entry.get("provider") != "generic-chat-completion-api"
             or endpoint.scheme != "https" or endpoint.netloc != "api.deepseek.com"
             or endpoint.path.rstrip("/") not in ("", "/v1") or endpoint.query or endpoint.fragment):
         raise ValueError("Factory DeepSeek model or endpoint differs from the selected profile")
+    return label
+
+
+def verify_deepseek(droid, model, permissions, settings, run, inventories):
+    label = check_deepseek_binding(model, settings)
     verify_inventory(droid, model, label, "deepseek", permissions, run, inventories)
 
 

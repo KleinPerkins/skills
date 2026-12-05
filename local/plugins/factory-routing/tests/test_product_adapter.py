@@ -380,6 +380,26 @@ class AdapterTests(unittest.TestCase):
         self.stop(marker, task_error=None)
         self.assertFalse(self.store.active(self.scope))
 
+    def test_deepseek_endpoint_change_blocks_child_calls_and_completion(self):
+        self.select(fleet="factory-local-first@1")
+        marker = self.start("routing-design")["hookSpecificOutput"]["updatedInput"]["description"]
+        child = self.native_child(marker)
+        event = dict(hook_event_name="PreToolUse", session_id=child.stem,
+                     transcript_path=str(child), cwd=str(self.project), tool_name="Read")
+        original = self.settings.read_text()
+        settings = json.loads(original)
+        settings["customModels"][0]["baseUrl"] = "https://example.invalid"
+        self.settings.write_text(json.dumps(settings))
+        with self.assertRaisesRegex(ValueError, "DeepSeek model or endpoint"):
+            adapter.child_tool_guard(event)
+        with self.assertRaisesRegex(ValueError, "DeepSeek model or endpoint"):
+            self.stop(marker, task_error=None)
+        self.assertTrue(self.store.active(self.scope))
+        self.settings.write_text(original)
+        self.assertEqual(adapter.child_tool_guard(event), {})
+        self.assertEqual(self.stop(marker, task_error=None), {})
+        self.assertFalse(self.store.active(self.scope))
+
     def test_script_apply_patch_accepts_one_static_input(self):
         patch = "*** Begin Patch\n*** Add File: canary.py\n+value = 2\n*** End Patch\n"
         literal = {"script": f"text(await tools.ApplyPatch({json.dumps(patch)}))"}
