@@ -78,8 +78,10 @@ General scripts and background waits are refused. Native
 tool-mode compatibility must be qualified on the installed Factory version.
 Linked editing roles keep the v1 tool names. Their model inventory may supply
 ApplyPatch or the Create and Edit pair.
-Factory's root prompt and child start events establish the session's origin in private adapter state.
-Each native call must match that record, its session header and, for a routed child, the parent's assignment.
+The adapter records Factory's reported root and child relationships for local matching.
+The checks compare a call with that local record and, for routed children, the parent's
+assignment. A routing hook can rewrite an existing Task input or refuse a call. Factory retains
+permission decisions and execution. The repository supplies evidence for protected operations.
 Before dispatch, the adapter matches the original Task ID in the parent's local transcript and
 records the selected target and assignment marker for that ID. A child is matched using its
 parent and Task IDs. Display titles remain labels. The lookup keeps the matched ID and discards

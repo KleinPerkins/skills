@@ -144,6 +144,7 @@ def record_dispatch(path, scope, parent, use_id, target, marker):
 
 
 def read_pinned_header(db, scope, sid, stream):
+    """Compare local routing records for consistency within the same cooperative harness."""
     header = json.loads(stream.readline(64 * 1024))
     if not isinstance(header, dict) or header.get("type") != "session_start" or header.get("id") != sid:
         raise ValueError("native session identity differs from its header")

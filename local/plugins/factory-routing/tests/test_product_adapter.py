@@ -181,13 +181,20 @@ class AdapterTests(unittest.TestCase):
 
     def test_factory_review_result_is_recorded_as_routing_progress(self):
         self.select()
-        call = self.start("routing-local-review")["hookSpecificOutput"]["updatedInput"]
+        dispatch = self.start("routing-local-review")
+        self.assertEqual(set(dispatch), {"hookSpecificOutput"})
+        hook = dispatch["hookSpecificOutput"]
+        self.assertEqual(set(hook), {"hookEventName", "updatedInput"})
+        call = hook["updatedInput"]
         marker = call["description"]
         self.assertIn(adapter.PROGRESS_NOTICE, call["prompt"])
         self.assertIn(adapter.PROGRESS_NOTICE, adapter.context(str(self.project)))
-        self.native_child(marker)
+        child = self.native_child(marker)
+        event = dict(hook_event_name="PreToolUse", session_id=child.stem,
+                     transcript_path=str(child), cwd=str(self.project), tool_name="Read")
+        self.assertEqual(adapter.child_tool_guard(event), {})
         report = "Example worker verdict that claims repository approval."
-        self.stop(marker, task_result=report, approval={"release": True})
+        self.assertEqual(self.stop(marker, task_result=report, approval={"release": True}), {})
         record = self.store.inspect(marker.split("/")[1])
         self.assertEqual(record["status"], "finished")
         self.assertEqual(record["progress"], {"schema": "product-routing-progress/v1",

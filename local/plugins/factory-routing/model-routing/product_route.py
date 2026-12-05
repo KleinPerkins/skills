@@ -187,7 +187,7 @@ def remember_origin(event):
 
 
 def child_tool_guard(event):
-    """Check the reported child and its tools against the pinned assignment."""
+    """Apply a local refusal or input rewrite within Factory's own permission checks."""
     if event.get("hook_event_name") != "PreToolUse" or not state_path().exists():
         return {}
     project_scope = scope(event.get("cwd"))
