@@ -175,6 +175,17 @@ class ReviewContractTests(unittest.TestCase):
         with self.assertRaises(contract.Invalid):
             contract.validate_report(data)
 
+    def test_p3_actions_must_be_well_formed_and_match_the_signed_queue(self):
+        value = record(report('P3'))
+        now = datetime.now(timezone.utc)
+        self.assertEqual(contract.validate_record(value, target(), now), value)
+        confirmed = dict(value, p3_actions=[action()])
+        self.assertEqual(contract.validate_record(confirmed, target(), now), confirmed)
+        for actions in ([dict(action(), id='not-in-the-queue')], [action(), action()],
+                        [dict(action(), proposed_change=' ')], [{'id': 'empty-input'}]):
+            with self.subTest(actions=actions), self.assertRaises(contract.Invalid):
+                contract.validate_record(dict(value, p3_actions=actions), target(), now)
+
     def test_blockers_survive_switching_reviewers_and_revisions(self):
         first = record(report('P2'))
         current = dict(target(), head_sha='f' * 40)
@@ -334,6 +345,20 @@ class ReviewRunnerTests(unittest.TestCase):
 
 
 class P3IssuesTests(unittest.TestCase):
+    def test_legacy_app_approval_cannot_publish_even_with_action_shaped_data(self):
+        api = Mock()
+        stamp = contract.utc()
+        merge = {'number': 2, 'merged': True, 'merged_by': {'id': followups.app.BOT_ID},
+                 'head': {'sha': 'a' * 40}, 'merged_at': stamp}
+        unsigned = dict(record(report('P3')), p3_actions=[action()])
+        api.pages.return_value = [{
+            'id': 1, 'user': {'id': followups.app.BOT_ID}, 'state': 'APPROVED', 'commit_id': 'a' * 40,
+            'body': contract.APPROVAL + contract.digest(contract.canonical(unsigned)),
+            'submitted_at': stamp,
+        }]
+        self.assertIsNone(followups.approved_record(api, '/repos/KleinPerkins/skills', merge))
+        api.request.assert_not_called()
+
     def test_main_push_selects_a_squashed_pr_even_when_it_is_not_the_tip(self):
         before, merged, revision = 'c' * 40, 'd' * 40, 'e' * 40
         event = {'ref': 'refs/heads/main', 'deleted': False, 'before': before, 'after': revision}

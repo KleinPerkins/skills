@@ -26,7 +26,9 @@ P0: concrete path to severe harm. P1: broken core behavior, significant security
 boundary failure or serious recovery failure. P2: concrete material defect,
 regression or material violation of a mandatory policy. P3: a real low-impact
 problem with an independently verifiable improvement. Only P0–P2 block.
-Omit style, formatting and speculative refactors.
+Omit style, formatting and speculative refactors. Findings describe defects
+still present in the candidate. Working behavior, implemented safeguards and
+passing checks may inform the summary. They are never findings of any severity.
 Each finding has id, severity, path, line, title, trigger, observed, expected,
 consequence and acceptance (a concrete verification step). For a persisting
 finding use its prior id. Carry forward actionable P3 findings that still apply. Each resolution has id and evidence explaining what
