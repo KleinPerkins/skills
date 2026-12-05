@@ -33,6 +33,20 @@ legacy = load('local_review')
 creation = load('create_review_pr')
 require = contract.require
 MAX_INPUT = legacy.MAX_INPUT
+SAFE_REPORT_DIAGNOSTICS = frozenset({
+    'duplicate JSON field',
+    'invalid coverage or summary',
+    'invalid finding fields',
+    'invalid finding ID',
+    'invalid finding list',
+    'invalid finding path',
+    'invalid finding resolution',
+    'invalid finding severity or line',
+    'invalid report fields',
+    'local model did not complete a no-tool report',
+    'missing actionable finding evidence',
+    'unknown resolution',
+})
 
 
 def status_log(root, **event):
@@ -392,8 +406,9 @@ def capture(api, root, repo, name, number, routes, context, *, signing=None, exp
                     <= {row['id'] for row in packet['prior_blockers'] + packet['prior_p3']}, 'unknown resolution')
         except (ValueError, OSError, KeyError, TypeError, http.client.HTTPException,
                 legacy.CaptureError, subprocess.SubprocessError) as error:
-            # Contract refusals use fixed messages. Provider and OS errors may embed response data.
-            reason = str(error) if type(error) is contract.Invalid else type(error).__name__
+            reason = type(error).__name__
+            if type(error) is contract.Invalid and str(error) in SAFE_REPORT_DIAGNOSTICS:
+                reason = str(error)
             progress('failed_to_return_a_usable_report', reason=reason)
             if route is not routes[-1]:
                 progress('trying_fallback')

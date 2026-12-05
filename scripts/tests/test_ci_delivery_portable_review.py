@@ -287,9 +287,10 @@ class ReviewRunnerTests(unittest.TestCase):
         owner = {'id': runner.creation.OWNER_ID, 'type': 'User'}
         api = Mock()
         api.call.return_value = owner
-        routes = [{'name': 'first', 'repository_id': current['repository_id']},
-                  {'name': 'second', 'repository_id': current['repository_id']}]
-        errors = [contract.Invalid('invalid finding ID'), OSError('private provider body')]
+        routes = [{'name': name, 'repository_id': current['repository_id']}
+                  for name in ('first', 'second', 'third')]
+        errors = [contract.Invalid('invalid finding ID'), OSError('private provider body'),
+                  contract.Invalid('unexpected diagnostic body')]
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with patch.object(runner, 'target', return_value=({'user': owner}, current['base_sha'])), \
@@ -302,7 +303,7 @@ class ReviewRunnerTests(unittest.TestCase):
             rows = [json.loads(line) for line in (root / 'progress.jsonl').read_text().splitlines()]
             reasons = [row['reason'] for row in rows
                        if row['stage'] == 'failed_to_return_a_usable_report']
-        self.assertEqual(reasons, ['invalid finding ID', 'OSError'])
+        self.assertEqual(reasons, ['invalid finding ID', 'OSError', 'Invalid'])
 
 
 class P3IssuesTests(unittest.TestCase):
