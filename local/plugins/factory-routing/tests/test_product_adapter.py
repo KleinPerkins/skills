@@ -1,0 +1,116 @@
+"""The native hook shares the portable snapshot and waits for actual child completion."""
+import copy
+import importlib.util
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "model-routing"))
+import product_route as adapter
+
+spec = importlib.util.spec_from_file_location("installer", ROOT / "install.py")
+installer = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(installer)
+
+
+class AdapterTests(unittest.TestCase):
+    def setUp(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.project = directory / "project"
+        self.project.mkdir()
+        self.root = directory / "marketplace/model-routing"
+        aliases = {target: "custom:fixture-·-" + target for target in installer.LOCAL}
+        for name, data in installer.payload(ROOT, aliases).items():
+            destination = self.root.parent / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(data)
+        self.enterContext(patch.dict(os.environ, XDG_STATE_HOME=str(directory / "state")))
+        self.enterContext(patch.object(adapter, "host_models", return_value=aliases))
+        self.enterContext(patch.object(adapter, "cli_output", return_value="Available tools for test · ChatGPT\n"))
+        self.store = adapter.open_store()
+        self.catalog = adapter.baseline(self.root)
+        self.scope = adapter.scope(self.project)
+
+    def select(self, catalog=None, fleet="factory-baseline@1", router="product-balanced@1"):
+        return adapter.select(self.store, self.project, catalog or self.catalog, fleet, router, None, self.root)
+
+    def start(self, target="routing-classifier"):
+        return adapter.handle({"tool_name": "Task", "hook_event_name": "PreToolUse", "session_id": "parent",
+                               "cwd": str(self.project), "tool_input": {"subagent_type": target,
+                               "description": "brief", "prompt": "A generic bounded task with clear checks."}}, self.root)
+
+    def stop(self, marker, **fields):
+        return adapter.handle(dict(hook_event_name="SubagentStop", session_id="parent", cwd=str(self.project),
+                                   task_name=marker, task_result="Returned evidence", **fields), self.root)
+
+    def test_unselected_project_uses_existing_native_path(self):
+        self.assertEqual(self.start(), {})
+        self.assertIsNone(adapter.context(self.project))
+
+    def test_migrates_rendered_v1_and_tracks_a_real_terminal_event_shape(self):
+        self.select()
+        output = self.start()["hookSpecificOutput"]["updatedInput"]
+        marker = output["description"]
+        key = marker.split("/")[1]
+        self.assertEqual(output["subagent_type"], "routing-classifier")
+        self.assertIn("Role task-assessment@1", output["prompt"])
+        self.assertTrue(self.store.active(self.scope))
+        self.select(fleet="factory-local-first@1")
+        self.assertEqual(self.store.inspect(key)["selection"]["revision"], 1)
+        self.assertEqual(adapter.handle(dict(tool_name="Task", hook_event_name="PostToolUse",
+                                             tool_response="Task launched in background.")), {})
+        self.assertTrue(self.store.active(self.scope))
+        self.stop(marker)
+        self.stop(marker)
+        self.assertEqual(self.store.inspect(key)["status"], "finished")
+        self.assertFalse(self.store.active(self.scope))
+
+    def test_invalid_settings_and_wrong_droid_permissions_leave_current_pair_active(self):
+        self.select()
+        broken = copy.deepcopy(self.catalog)
+        row = broken["roles"]["task-assessment@1"]
+        row["settings"]["unavailable"] = {"type": "boolean", "default": True}
+        broken["profiles"]["routing-classifier@1"]["supports"]["role"].append("unavailable")
+        with self.assertRaises(ValueError):
+            self.select(broken)
+        self.assertEqual(self.store.selection(self.scope)["revision"], 1)
+        rendered = self.root / "droids/product-delivery.md"
+        rendered.write_bytes(rendered.read_bytes().replace(b'"Execute"', b'"Edit"'))
+        with self.assertRaises(ValueError):
+            self.select()
+        self.assertEqual(self.store.selection(self.scope)["revision"], 1)
+
+    def test_native_applies_a_typed_role_setting_and_records_failure(self):
+        c = self.catalog
+        c["roles"]["task-assessment@1"]["settings"]["report_style"] = {
+            "type": "enum", "choices": ["brief", "evidence"], "default": "brief"}
+        c["profiles"]["routing-classifier@1"]["supports"]["role"] = ["report_style"]
+        self.select(c)
+        call = self.start()["hookSpecificOutput"]["updatedInput"]
+        self.assertIn("brief verdict", call["prompt"])
+        self.stop(call["description"], task_error="fixture failure")
+        self.assertEqual(self.store.inspect(call["description"].split("/")[1])["status"], "abandoned")
+
+    def test_local_capacity_and_independent_technical_review(self):
+        self.select()
+        call = self.start("routing-local-simple-code")["hookSpecificOutput"]["updatedInput"]
+        with self.assertRaisesRegex(ValueError, "capacity"):
+            self.start("routing-local-review")
+        self.select(fleet="factory-local-first@1")
+        self.stop(call["description"])
+        review = self.start("routing-local-review")["hookSpecificOutput"]["updatedInput"]
+        self.assertIn("Role technical-review@1", review["prompt"])
+        record = self.store.inspect(review["description"].split("/")[1])
+        self.assertEqual(record["selection"]["revision"], 1)
+        self.assertEqual(record["attempt"], 2)
+        with self.assertRaisesRegex(ValueError, "already running"):
+            self.start("routing-local-review")
+        self.stop(review["description"])
+        following = self.start("routing-local-review")["hookSpecificOutput"]["updatedInput"]
+        self.assertEqual(self.store.inspect(following["description"].split("/")[1])["selection"]["revision"], 2)
+        self.stop(following["description"])

@@ -87,6 +87,14 @@
           "local/tools/private-distribution/install.sh",
           "--check"
         ]
+      },
+      {
+        "id": "portable-product-routing",
+        "argv": [
+          "bash",
+          "local/tools/product-routing/install.sh",
+          "--check"
+        ]
       }
     ]
   },

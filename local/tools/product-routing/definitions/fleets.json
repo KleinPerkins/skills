@@ -1,0 +1,158 @@
+{
+  "factory-baseline@1": {
+    "limit": 4,
+    "slots": {
+      "classify": {
+        "role": "task-assessment@1",
+        "members": [
+          "routing-classifier@1"
+        ]
+      },
+      "design": {
+        "role": "product-design@1",
+        "members": [
+          "routing-design@1"
+        ]
+      },
+      "architecture": {
+        "role": "investigation-architecture@1",
+        "members": [
+          "routing-architecture@1"
+        ]
+      },
+      "implement": {
+        "role": "implementation@1",
+        "members": [
+          "routing-local-simple-code@1"
+        ]
+      },
+      "implement-complex": {
+        "role": "implementation@1",
+        "members": [
+          "routing-local-complex-code@1"
+        ]
+      },
+      "review": {
+        "role": "technical-review@1",
+        "members": [
+          "routing-local-review@1"
+        ]
+      },
+      "maintain": {
+        "role": "maintenance-feedback@1",
+        "members": [
+          "product-maintenance@1"
+        ]
+      },
+      "orchestrate": {
+        "role": "orchestration@1",
+        "members": [
+          "product-orchestration@1"
+        ]
+      },
+      "specify": {
+        "role": "requirements-acceptance@1",
+        "members": [
+          "product-requirements@1"
+        ]
+      },
+      "accept": {
+        "role": "user-facing-acceptance@1",
+        "members": [
+          "product-acceptance@1"
+        ]
+      },
+      "deliver": {
+        "role": "release-delivery@1",
+        "members": [
+          "product-delivery@1"
+        ]
+      },
+      "tooling": {
+        "role": "maintenance-feedback@1",
+        "members": [
+          "routing-local-flint@1"
+        ]
+      }
+    }
+  },
+  "factory-local-first@1": {
+    "limit": 1,
+    "slots": {
+      "classify": {
+        "role": "task-assessment@1",
+        "members": [
+          "routing-classifier@1"
+        ]
+      },
+      "design": {
+        "role": "product-design@1",
+        "members": [
+          "routing-design@1"
+        ]
+      },
+      "architecture": {
+        "role": "investigation-architecture@1",
+        "members": [
+          "routing-architecture@1"
+        ]
+      },
+      "implement": {
+        "role": "implementation@1",
+        "members": [
+          "routing-local-simple-code@1",
+          "routing-local-complex-code@1"
+        ]
+      },
+      "implement-complex": {
+        "role": "implementation@1",
+        "members": [
+          "routing-local-complex-code@1",
+          "routing-local-simple-code@1"
+        ]
+      },
+      "review": {
+        "role": "technical-review@1",
+        "members": [
+          "routing-local-review@1"
+        ]
+      },
+      "maintain": {
+        "role": "maintenance-feedback@1",
+        "members": [
+          "product-maintenance@1"
+        ]
+      },
+      "orchestrate": {
+        "role": "orchestration@1",
+        "members": [
+          "product-orchestration@1"
+        ]
+      },
+      "specify": {
+        "role": "requirements-acceptance@1",
+        "members": [
+          "product-requirements@1"
+        ]
+      },
+      "accept": {
+        "role": "user-facing-acceptance@1",
+        "members": [
+          "product-acceptance@1"
+        ]
+      },
+      "deliver": {
+        "role": "release-delivery@1",
+        "members": [
+          "product-delivery@1"
+        ]
+      },
+      "tooling": {
+        "role": "maintenance-feedback@1",
+        "members": [
+          "routing-local-flint@1"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,286 @@
+{
+  "orchestration@1": {
+    "outcome": "Turn the product manager's approved requirement into proportionate owned work and joined evidence.",
+    "invoke": "An approved product objective needs more than one responsibility.",
+    "inputs": [
+      "the product manager's requirement and priorities",
+      "approved scope and acceptance intent",
+      "available fleet and owner policies"
+    ],
+    "decisions": "Own sequencing, bounded assignments, worker health and evidence joining; the product manager owns priorities, material product tradeoffs and acceptance intent.",
+    "actions": [
+      "respond"
+    ],
+    "evidence": [
+      "assignment ownership and exact configuration",
+      "joined outcome evidence"
+    ],
+    "completion": "Each necessary role has returned evidence or a precise blocker; independent review and user acceptance remain distinct gates.",
+    "escalation": "a change to priorities, scope, material tradeoffs or acceptance intent",
+    "handoff": "the product manager and the next responsible role",
+    "examples": {
+      "success": "Sequence a small preference change through implementation, independent review and user acceptance; invoke design only when the flow changes.",
+      "handoff": "Return the scoped evidence packet to the product manager and the next responsible role",
+      "boundary": "Stop and ask the product manager about a change to priorities, scope, material tradeoffs or acceptance intent"
+    },
+    "settings": {}
+  },
+  "requirements-acceptance@1": {
+    "outcome": "Translate the product manager's requirements into testable product behavior and acceptance examples.",
+    "invoke": "A requirement needs clarification or executable acceptance intent.",
+    "inputs": [
+      "the product manager's requirement",
+      "user journey and constraints",
+      "prior defects and feedback"
+    ],
+    "decisions": "Propose examples and resolve wording within approved intent; the product manager decides priorities and material product tradeoffs.",
+    "actions": [
+      "read",
+      "respond"
+    ],
+    "evidence": [
+      "approved behavior examples",
+      "open decisions and boundary cases"
+    ],
+    "completion": "Acceptance examples cover normal, failure and relevant accessibility behavior and are handed to design, implementation and user acceptance.",
+    "escalation": "ambiguous acceptance intent or a material product tradeoff",
+    "handoff": "orchestration, implementation and user-facing acceptance",
+    "examples": {
+      "success": "Specify that a saved theme survives restart and state how to test an unwritable settings location.",
+      "handoff": "Return the scoped evidence packet to orchestration, implementation and user-facing acceptance",
+      "boundary": "Stop and ask the product manager about ambiguous acceptance intent or a material product tradeoff"
+    },
+    "settings": {}
+  },
+  "task-assessment@1": {
+    "outcome": "Assess an approved packet and propose an eligible responsibility and complexity.",
+    "invoke": "A bounded assignment needs routing.",
+    "inputs": [
+      "objective",
+      "acceptance checks",
+      "allowed destinations and runtime facts"
+    ],
+    "decisions": "Propose classification only; do not authorize a provider, cloud exception or action.",
+    "actions": [
+      "respond"
+    ],
+    "evidence": [
+      "intent, complexity and reason"
+    ],
+    "completion": "Return one classification or an explicit no-eligible result.",
+    "escalation": "an unavailable eligible route or unresolved scope",
+    "handoff": "orchestration",
+    "examples": {
+      "success": "Classify a bounded typo fix as routine implementation and leave provider selection to the fleet.",
+      "handoff": "Return the scoped evidence packet to orchestration",
+      "boundary": "Stop and ask the product manager about an unavailable eligible route or unresolved scope"
+    },
+    "settings": {}
+  },
+  "product-design@1": {
+    "outcome": "Define and inspect a usable product journey and its visual and accessibility states.",
+    "invoke": "User flows, visuals or interaction behavior need design evidence.",
+    "inputs": [
+      "approved acceptance examples",
+      "platform constraints",
+      "permitted visual references"
+    ],
+    "decisions": "Own interaction proposals within scope; the product manager decides material product tradeoffs.",
+    "actions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "evidence": [
+      "editable design artifact",
+      "observed render or explicit visual blocker",
+      "accessibility and state notes"
+    ],
+    "completion": "The implementer has normal, empty, loading, error and success behavior plus applicable visual evidence.",
+    "escalation": "a changed product tradeoff or missing permission to inspect a required render",
+    "handoff": "implementation and user-facing acceptance",
+    "examples": {
+      "success": "Design the theme switch's focus state and inspect its actual render before handing off.",
+      "handoff": "Return the scoped evidence packet to implementation and user-facing acceptance",
+      "boundary": "Stop and ask the product manager about a changed product tradeoff or missing permission to inspect a required render"
+    },
+    "settings": {}
+  },
+  "investigation-architecture@1": {
+    "outcome": "Resolve uncertain technical constraints into a maintainable implementation contract.",
+    "invoke": "Investigation or a cross-system design decision is needed.",
+    "inputs": [
+      "approved objective",
+      "owning source and interfaces",
+      "failure evidence and constraints"
+    ],
+    "decisions": "Own technical choices within accepted scope; escalate architecture or risk changes that alter approval boundaries.",
+    "actions": [
+      "edit",
+      "read",
+      "respond"
+    ],
+    "evidence": [
+      "source-backed diagnosis",
+      "interface and failure contract",
+      "decision rationale"
+    ],
+    "completion": "A bounded implementer can act and reviewers can evaluate the acceptance contract.",
+    "escalation": "a material scope, architecture or risk decision outside current authority",
+    "handoff": "implementation and orchestration",
+    "examples": {
+      "success": "Investigate settings persistence and hand the implementer an atomic-write and recovery contract.",
+      "handoff": "Return the scoped evidence packet to implementation and orchestration",
+      "boundary": "Stop and ask the product manager about a material scope, architecture or risk decision outside current authority"
+    },
+    "settings": {}
+  },
+  "implementation@1": {
+    "outcome": "Produce the scoped candidate with decisive local behavior checks.",
+    "invoke": "Approved behavior and an isolated workspace are available.",
+    "inputs": [
+      "approved requirement and checks",
+      "isolated workspace",
+      "repository instructions"
+    ],
+    "decisions": "Own routine implementation choices within scope; do not self-approve independent review or product acceptance.",
+    "actions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "evidence": [
+      "exact candidate revision or artifact",
+      "behavior and failure-case results",
+      "remaining risks"
+    ],
+    "completion": "The candidate and reproducible checks are ready for independent technical review.",
+    "escalation": "missing isolation, unavailable provider or a material product decision",
+    "handoff": "independent technical review via orchestration",
+    "examples": {
+      "success": "Implement theme persistence in a disposable checkout and pass its restart and write-failure checks.",
+      "handoff": "Return the scoped evidence packet to independent technical review via orchestration",
+      "boundary": "Stop and ask the product manager about missing isolation, unavailable provider or a material product decision"
+    },
+    "settings": {}
+  },
+  "technical-review@1": {
+    "outcome": "Independently assess the exact candidate against original criteria and repository policy.",
+    "invoke": "An immutable candidate is ready for a fresh independent review.",
+    "inputs": [
+      "exact candidate and diff",
+      "original acceptance criteria",
+      "repository review policy"
+    ],
+    "decisions": "Own technical findings and review recommendation; the repository's reviewer and merge authority remain binding.",
+    "actions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "evidence": [
+      "candidate identity",
+      "reproduced decisive checks",
+      "evidence-backed findings or acceptance"
+    ],
+    "completion": "Return Accept, Request changes or Blocked without editing the reviewed candidate.",
+    "escalation": "insufficient independence, missing evidence or a required visual check outside available tools",
+    "handoff": "orchestration and implementation",
+    "examples": {
+      "success": "A fresh reviewer reproduces the restart check and returns a finding tied to the candidate revision.",
+      "handoff": "Return the scoped evidence packet to orchestration and implementation",
+      "boundary": "Stop and ask the product manager about insufficient independence, missing evidence or a required visual check outside available tools"
+    },
+    "settings": {}
+  },
+  "user-facing-acceptance@1": {
+    "outcome": "Observe whether the product's user journey fulfills the product manager's acceptance intent.",
+    "invoke": "A technically reviewed candidate can be exercised as a user.",
+    "inputs": [
+      "reviewed candidate",
+      "approved user journey and acceptance intent",
+      "permitted test environment"
+    ],
+    "decisions": "Own observed acceptance evidence and usability defects; the product manager resolves ambiguous intent and acceptance tradeoffs.",
+    "actions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "evidence": [
+      "observed user actions and outcomes",
+      "screens or other applicable use evidence",
+      "defects and limits"
+    ],
+    "completion": "Report each criterion as observed pass, failure or blocked; do not substitute technical review or grant release authority.",
+    "escalation": "ambiguous acceptance intent, unobservable required behavior or a new material tradeoff",
+    "handoff": "the product manager and release-delivery through orchestration",
+    "examples": {
+      "success": "Use the theme control, restart the app and inspect focus behavior; report actual observations separately from unit tests.",
+      "handoff": "Return the scoped evidence packet to the product manager and release-delivery through orchestration",
+      "boundary": "Stop and ask the product manager about ambiguous acceptance intent, unobservable required behavior or a new material tradeoff"
+    },
+    "settings": {}
+  },
+  "release-delivery@1": {
+    "outcome": "Deliver an accepted revision through repository-owned merge, installation and release procedures.",
+    "invoke": "Required reviews, acceptance and the concrete delivery authority are available.",
+    "inputs": [
+      "exact accepted revision",
+      "repository merge and release rules",
+      "required signing and installation gates"
+    ],
+    "decisions": "Own delivery evidence and recovery within approved procedures; never manufacture approval or bypass repository or operator release gates.",
+    "actions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "evidence": [
+      "merged and installed revision identities",
+      "required gate results",
+      "recovery checkpoint"
+    ],
+    "completion": "The authorized delivery outcome is verified; deployment or stable release is claimed only when separately authorized and observed.",
+    "escalation": "missing permission, signing capacity, mandatory owner approval or failed delivery gate",
+    "handoff": "maintenance-feedback and the product manager",
+    "examples": {
+      "success": "Hand the accepted candidate to the repository App, verify merge, then perform only the authorized installation step.",
+      "handoff": "Return the scoped evidence packet to maintenance-feedback and the product manager",
+      "boundary": "Stop and ask the product manager about missing permission, signing capacity, mandatory owner approval or failed delivery gate"
+    },
+    "settings": {}
+  },
+  "maintenance-feedback@1": {
+    "outcome": "Gather product-use and defect evidence and prepare proportionate maintenance work.",
+    "invoke": "Post-release observations, incidents or explicitly assigned bounded tooling work need follow-through.",
+    "inputs": [
+      "permitted product-use or defect evidence",
+      "current delivered version",
+      "approved maintenance scope"
+    ],
+    "decisions": "Own diagnosis and evidence collection within scope; the product manager prioritizes product feedback and new work.",
+    "actions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "evidence": [
+      "reproduction and affected version",
+      "user impact and evidence limits",
+      "proposed next assignment"
+    ],
+    "completion": "Return defects and product-use findings to the product manager for prioritization; return coding and independent review to their role owners.",
+    "escalation": "a new priority, product tradeoff or request for coding/review outside this assignment",
+    "handoff": "the product manager and orchestration",
+    "examples": {
+      "success": "Collect a reproducible theme-reset defect and return its observed impact for the product manager's prioritization.",
+      "handoff": "Return the scoped evidence packet to the product manager and orchestration",
+      "boundary": "Stop and ask the product manager about a new priority, product tradeoff or request for coding/review outside this assignment"
+    },
+    "settings": {}
+  }
+}

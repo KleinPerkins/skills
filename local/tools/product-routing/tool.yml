@@ -1,0 +1,6 @@
+schema: kp-tool/v1
+id: product-routing
+name: Product routing
+scope: local
+entrypoint: runtime/routing.py
+description: Validate versioned agent definitions, select a fleet and router, and allocate scoped assignments.

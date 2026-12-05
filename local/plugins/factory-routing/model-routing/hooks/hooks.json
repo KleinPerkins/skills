@@ -20,6 +20,12 @@
             "command": "python3 -I -B \"${DROID_PLUGIN_ROOT}/hooks/validation-slot.py\"",
             "timeout": 5,
             "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${DROID_PLUGIN_ROOT}/product_route.py\" hook",
+            "timeout": 12,
+            "onFailure": "block"
           }
         ]
       }
@@ -32,6 +38,18 @@
             "type": "command",
             "command": "python3 -I -B \"${DROID_PLUGIN_ROOT}/hooks/validation-slot.py\"",
             "timeout": 5,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${DROID_PLUGIN_ROOT}/product_route.py\" hook",
+            "timeout": 12,
             "onFailure": "block"
           }
         ]

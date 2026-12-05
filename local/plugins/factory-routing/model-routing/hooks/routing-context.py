@@ -2,6 +2,8 @@
 """Attach routing context to a submitted work request without running any tools."""
 
 import json
+from pathlib import Path
+import sqlite3
 import re
 import sys
 
@@ -104,8 +106,15 @@ def main():
     output = {}
     if isinstance(event, dict) and event.get("hook_event_name") == "UserPromptSubmit" \
             and requested_work(event.get("prompt")):
-        output = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
-                                        "additionalContext": ROUTING_CONTEXT.rstrip()}}
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        try:
+            from product_route import context
+            portable = context(event.get("cwd"))
+            output = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                            "additionalContext": ROUTING_CONTEXT.rstrip() +
+                                            ("\n\n" + portable if portable else "")}}
+        except (ValueError, OSError, sqlite3.Error) as error:
+            output = {"decision": "block", "reason": f"Factory product routing: {error}"}
     print(json.dumps(output))
 
 

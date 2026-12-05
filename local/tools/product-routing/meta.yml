@@ -1,0 +1,11 @@
+schema: kp-capability/v1
+id: product-routing
+kind: tool
+flavor: 1
+scope: local
+owner: KleinPerkins
+install: install.sh
+post_mgmt: none
+shape: snapshot
+sync_policy: none
+expose: none

@@ -26,3 +26,12 @@ Use the selected Factory mode for the entire assignment, including Mission plann
 If a requested local model is unavailable, report the model and the failure. Wait, split the work if that resolves the blocker, or ask the operator whether to authorize a separate cloud session. The package supplies no cloud coding droid or fallback. The operator opens and assigns any such session explicitly. Pause the review when its local model is unavailable. Report the selected droid, actual model when observable, and any routing failure or approved substitution.
 
 These routes use a cloud orchestrator and classifier. Keep on-device-only assignments out of this route. Start them directly in a separate Factory session with the local LM Studio model selected before entering the task. Follow the operator’s sync and tool policy.
+
+For a project with an active portable fleet, use the product-routing context emitted
+by the hook. Submit a foreground native Task for the authorized specialist. The
+hook applies the scoped fleet and role charter. For planning, requirements, user
+acceptance, delivery, or maintenance, request the matching `product-orchestration`,
+`product-requirements`, `product-acceptance`, `product-delivery`, or
+`product-maintenance` droid. Stay within the selected droid's data destination
+and tool permissions. A missing child result leaves the reservation open. Verify
+the child's execution has stopped before recovering that assignment.

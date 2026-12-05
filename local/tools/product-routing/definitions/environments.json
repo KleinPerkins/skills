@@ -1,0 +1,24 @@
+{
+  "factory-local@1": {
+    "resource": "factory-lm-studio",
+    "limit": 1,
+    "permissions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "settings": {}
+  },
+  "factory-linked-cloud@1": {
+    "resource": "factory-linked-cloud",
+    "limit": 4,
+    "permissions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "settings": {}
+  }
+}

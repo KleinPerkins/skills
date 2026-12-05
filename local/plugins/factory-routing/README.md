@@ -33,3 +33,20 @@ source and keeps the configured providers.
 See the [routing procedure](model-routing/skills/route-work/SKILL.md) for model
 assignments and failure handling. Validate with ordinary assignments in a disposable native Mission and a Local
 Workstream. Check actual child models and results at each handoff.
+
+## Project routing preferences
+
+The [product-routing tool](../../tools/product-routing/README.md) owns the catalog and assignment history. Factory supplies native droids, verifies the configured model and tool permissions, and reports child completion. The plugin cache is a generated release artifact. The hooks and the route-work skill read the same active selection.
+
+From the installed plugin's `model-routing` root (Factory's `DROID_PLUGIN_ROOT` inside a hook), use:
+
+```sh
+python3 -I -B product_route.py migrate-v1
+python3 -I -B product_route.py select /absolute/project/path --fleet factory-baseline@1 --router product-balanced@1
+python3 -I -B product_route.py select /absolute/project/path --fleet factory-local-first@1
+python3 -I -B product_route.py select /absolute/project/path --router product-simple@1
+```
+
+`migrate-v1` reads the seven existing native model bindings and prints a catalog. Use `--plugin-root` to import a retained v1 installation. Keep catalogs containing machine-specific model IDs in private configuration. Use `select … --catalog <file> --fleet <ref> --router <ref>` to admit one. Selection is opt-in per physical project directory. Projects using v1 can continue without a selection.
+
+Inspect what a worker used with the bundled CLI, `python3 -I -B product-routing/runtime/routing.py inspect <assignment>`. Unfinished assignments keep their model, role, fleet and router across a preference change. A queued identical Task resumes its original selection. A launch acknowledgement retains the reservation until Factory reports that the child stopped.

@@ -1,0 +1,135 @@
+"""Owner-editable baseline derived from the seven supported Factory v1 droids.
+
+No provider is contacted. Model placeholders preserve symbolic v1 identities until
+the existing installer renders them. Admission by the Factory adapter must verify
+the rendered model/provider and exact tools. Role charters are shared data; this
+module only composes them with the supported Factory integration.
+"""
+import json
+import sys
+from pathlib import Path
+import re
+
+
+V1 = {
+    "routing-classifier": ("task-assessment", "classify", "custom:chatgpt/gpt-6-luna", []),
+    "routing-design": ("product-design", "design", "custom:chatgpt/gpt-5.6-terra", ["Read", "LS", "Glob", "Grep", "Create", "Edit", "ApplyPatch", "Execute"]),
+    "routing-architecture": ("investigation-architecture", "architecture", "custom:chatgpt/gpt-6.2-astra", ["Read", "LS", "Glob", "Grep", "Create", "Edit", "ApplyPatch"]),
+    "routing-local-simple-code": ("implementation", "implement", None, ["Read", "LS", "Glob", "Grep", "Create", "Edit", "ApplyPatch", "Execute"]),
+    "routing-local-complex-code": ("implementation", "implement", None, ["Read", "LS", "Glob", "Grep", "Create", "Edit", "ApplyPatch", "Execute"]),
+    "routing-local-review": ("technical-review", "review", None, ["Read", "LS", "Glob", "Grep", "Execute"]),
+    "routing-local-flint": ("maintenance-feedback", "maintain", None, ["Read", "LS", "Glob", "Grep", "Create", "Edit", "ApplyPatch", "Execute"]),
+}
+TOOLS = {"read": ["Read", "LS", "Glob", "Grep"], "edit": ["Create", "Edit", "ApplyPatch"],
+         "execute": ["Execute"], "respond": []}
+PRODUCT_INTENTS = {"product-orchestration": "orchestrate", "product-requirements": "specify",
+                   "product-acceptance": "accept", "product-delivery": "deliver",
+                   "product-maintenance": "maintain"}
+
+
+def permissions(tools):
+    return {"respond"} | {action for action, group in TOOLS.items() if set(tools) & set(group)}
+
+
+def product_droid(catalog, target):
+    """Generate a Factory declaration from its canonical profile and role."""
+    profile = catalog["profiles"][target + "@1"]
+    charter = catalog["roles"][profile["role"]]
+    model = catalog["deployments"][profile["deployment"]]["model"]
+    tools = [t for action, group in TOOLS.items() if action in profile["permissions"] for t in group]
+    header = {"name": target, "description": charter["outcome"], "model": model, "tools": tools, "mcpServers": []}
+    body = ["---", *(k + ": " + json.dumps(v, ensure_ascii=False) for k, v in header.items()), "---", "",
+            charter["decisions"], charter["completion"], "Escalate " + charter["escalation"],
+            "Return evidence to " + charter["handoff"] + ".", ""]
+    return "\n".join(body).encode()
+
+_ROOT = Path(__file__).resolve().parent
+_TOOL = _ROOT / "product-routing"
+if not _TOOL.is_dir():
+    _TOOL = _ROOT.parents[2] / "tools/product-routing"
+DEFINITIONS = _TOOL / "definitions"
+sys.path.insert(0, str(_TOOL / "runtime"))
+
+
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate definition key: " + key)
+        result[key] = value
+    return result
+
+
+def _definition(root, name):
+    return json.loads((root / (name + ".json")).read_text(), object_pairs_hook=_unique_object)
+
+
+def read_v1(plugin_root):
+    """Read only the closed frontmatter subset the supported v1 package emits."""
+    root = Path(plugin_root)
+    droids = root / "model-routing" / "droids"
+    if not droids.is_dir():
+        droids = root / "droids"
+    if not droids.is_dir():
+        raise ValueError("expected the Factory routing package or model-routing root")
+    paths = sorted(droids.glob("*.md"))
+    if {p.stem for p in paths} not in (set(V1), set(V1) | set(PRODUCT_INTENTS)):
+        raise ValueError("unsupported v1 droid roster")
+    result = {}
+    for path in paths:
+        if path.stem not in V1:
+            continue
+        if path.is_symlink():
+            raise ValueError("v1 migration does not follow droid symlinks")
+        text = path.read_text()
+        match = re.match(r"\A---\n(.*?)\n---(?:\n|$)", text, re.S)
+        if not match:
+            raise ValueError("unsupported v1 frontmatter")
+        fields = {}
+        for line in match[1].splitlines():
+            key, sep, value = line.partition(": ")
+            if not sep or key in fields:
+                raise ValueError("unsupported or duplicate v1 frontmatter field")
+            try:
+                fields[key] = json.loads(value)
+            except json.JSONDecodeError as error:
+                raise ValueError("unsupported v1 frontmatter value") from error
+        if set(fields) != {"name", "description", "model", "tools", "mcpServers"}:
+            raise ValueError("unsupported v1 frontmatter fields or settings")
+        role, _, expected_model, expected_tools = V1[path.stem]
+        if fields["name"] != path.stem or fields["tools"] != expected_tools or fields["mcpServers"] != []:
+            raise ValueError("v1 name, tool permissions or MCP configuration changed")
+        if not isinstance(fields["description"], str) or not fields["description"].strip():
+            raise ValueError("v1 description is missing")
+        model = fields["model"]
+        if expected_model is not None:
+            if model != expected_model:
+                raise ValueError("unsupported v1 cloud model migration")
+        elif model != f"@model:{path.stem}@" and not (isinstance(model, str) and re.fullmatch(r"custom:[^\s\x00-\x1f\x7f]+", model)):
+            raise ValueError("local model must be a v1 symbol or rendered Factory custom ID")
+        result[path.stem] = fields
+    return result
+
+
+def baseline(plugin_root, definitions_dir=None):
+    """Migrate the real source/rendered v1 configuration without contacting Factory."""
+    v1 = read_v1(plugin_root)
+    definitions = Path(definitions_dir) if definitions_dir is not None else DEFINITIONS
+    from catalog import load_definitions
+    catalog = load_definitions(definitions)
+    for target, fields in v1.items():
+        profile = catalog["profiles"][target + "@1"]
+        deployment = catalog["deployments"][profile["deployment"]]
+        if (profile["target"] != target or set(profile["permissions"]) != permissions(fields["tools"])
+                or deployment["model"] not in (fields["model"], f"@model:{target}@")):
+            raise ValueError(f"catalog no longer matches the v1 binding for {target}")
+        deployment["model"] = fields["model"]
+    return catalog
+
+
+def default_selection(definitions_dir=None):
+    root = Path(definitions_dir) if definitions_dir is not None else DEFINITIONS
+    defaults = _definition(root, "defaults")
+    if set(defaults) != {"fleet", "router"}:
+        raise ValueError("unsupported default preference fields")
+    return defaults

@@ -952,7 +952,7 @@ main() {
     (
       factory_export="$(mktemp -d)"
       trap 'rm -rf -- "$factory_export"' EXIT
-      git --no-replace-objects -C "$REPO_DIR" archive "$revision" -- local/plugins/factory-routing |
+      git --no-replace-objects -C "$REPO_DIR" archive "$revision" -- local/plugins/factory-routing local/tools/product-routing |
         tar -xf - -C "$factory_export"
       bash "$factory_export/local/plugins/factory-routing/install.sh" --apply --revision "$revision"
     )

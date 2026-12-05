@@ -1,0 +1,149 @@
+{
+  "routing-architecture@1": {
+    "adapter": "factory-task",
+    "capabilities": [
+      "architecture",
+      "product-requirements"
+    ],
+    "permissions": [
+      "edit",
+      "read",
+      "respond"
+    ],
+    "settings": {}
+  },
+  "routing-classifier@1": {
+    "adapter": "factory-task",
+    "capabilities": [
+      "classify"
+    ],
+    "permissions": [
+      "respond"
+    ],
+    "settings": {}
+  },
+  "routing-design@1": {
+    "adapter": "factory-task",
+    "capabilities": [
+      "design",
+      "product-acceptance"
+    ],
+    "permissions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "settings": {}
+  },
+  "routing-local-complex-code@1": {
+    "adapter": "factory-task",
+    "capabilities": [
+      "implement"
+    ],
+    "permissions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "settings": {}
+  },
+  "routing-local-flint@1": {
+    "adapter": "factory-task",
+    "capabilities": [
+      "maintain",
+      "product-orchestration",
+      "product-delivery"
+    ],
+    "permissions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "settings": {}
+  },
+  "routing-local-review@1": {
+    "adapter": "factory-task",
+    "capabilities": [
+      "review"
+    ],
+    "permissions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "settings": {}
+  },
+  "routing-local-simple-code@1": {
+    "adapter": "factory-task",
+    "capabilities": [
+      "implement"
+    ],
+    "permissions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "settings": {}
+  },
+  "product-orchestration@1": {
+    "adapter": "factory-task",
+    "capabilities": [
+      "product-orchestration"
+    ],
+    "permissions": [
+      "respond"
+    ],
+    "settings": {}
+  },
+  "product-requirements@1": {
+    "adapter": "factory-task",
+    "capabilities": [
+      "product-requirements"
+    ],
+    "permissions": [
+      "read",
+      "respond"
+    ],
+    "settings": {}
+  },
+  "product-acceptance@1": {
+    "adapter": "factory-task",
+    "capabilities": [
+      "product-acceptance"
+    ],
+    "permissions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "settings": {}
+  },
+  "product-delivery@1": {
+    "adapter": "factory-task",
+    "capabilities": [
+      "product-delivery"
+    ],
+    "permissions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "settings": {}
+  },
+  "product-maintenance@1": {
+    "adapter": "factory-task",
+    "capabilities": [
+      "product-maintenance"
+    ],
+    "permissions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "settings": {}
+  }
+}
