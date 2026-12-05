@@ -21,7 +21,7 @@ def approved_record(api, prefix, pull):
     approvals = [row for row in api.pages(prefix + f'/pulls/{number}/reviews')
                  if row.get('user', {}).get('id') == app.BOT_ID and row.get('state') == 'APPROVED'
                  and row.get('commit_id') == head and isinstance(row.get('body'), str)
-                 and row['body'].startswith((contract.APPROVAL, contract.SIGNED_APPROVAL))
+                 and row['body'].startswith(contract.SIGNED_APPROVAL)
                  and contract.timestamp(row['submitted_at']) <= contract.timestamp(pull['merged_at'])]
     if not approvals:
         return None
@@ -29,31 +29,21 @@ def approved_record(api, prefix, pull):
     merge = api.request(prefix + '/git/commits/' + pull['merge_commit_sha'])
     require(len(merge['parents']) == 1 and merge['sha'] == pull['merge_commit_sha'], 'merge identity differs')
     base = merge['parents'][0]['sha']
-    signed = approval['body'].startswith(contract.SIGNED_APPROVAL)
-    if signed:
-        encoded_policy = api.request(prefix + '/contents/.github/review-enrollments.json?ref=' + base)
-        require(encoded_policy.get('encoding') == 'base64', 'historic review policy unavailable')
-        policy = contract.parse(base64.b64decode(encoded_policy['content']))
-        keys = contract.review_keys(policy)
-        require(keys is not None, 'historic review signing policy unavailable')
-        read = lambda path: api.request(prefix + path)
-        contract.verify_review_ref_guard(read, policy)
-        comments = contract.signed_records(read, number)
-        approval_prefix = contract.SIGNED_APPROVAL
-    else:
-        keys = None
-        approval_prefix = contract.APPROVAL
-        comments = api.pages(prefix + f'/issues/{number}/comments')
+    encoded_policy = api.request(prefix + '/contents/.github/review-enrollments.json?ref=' + base)
+    require(encoded_policy.get('encoding') == 'base64', 'historic review policy unavailable')
+    policy = contract.parse(base64.b64decode(encoded_policy['content']))
+    keys = contract.review_keys(policy)
+    require(keys is not None, 'historic review signing policy unavailable')
+    read = lambda path: api.request(prefix + path)
+    contract.verify_review_ref_guard(read, policy)
+    comments = contract.signed_records(read, number)
     for comment in comments:
         body = comment.get('body') or ''
         if (not body.startswith(contract.MARKER) or comment['created_at'] != comment['updated_at']
                 or contract.timestamp(comment['created_at']) > contract.timestamp(approval['submitted_at'])):
             continue
-        if not signed and (comment['user']['id'] != app.OWNER_ID or comment['user']['type'] != 'User'):
-            continue
-        record = (contract.decode_record(body, keys, comment['id']) if signed
-                  else contract.parse(body.removeprefix(contract.MARKER)))
-        if approval['body'] != approval_prefix + contract.digest(contract.canonical(record)):
+        record = contract.decode_record(body, keys, comment['id'])
+        if approval['body'] != contract.SIGNED_APPROVAL + contract.digest(contract.canonical(record)):
             continue
         current = record['tuple']
         require(all(current[k] == value for k, value in {'pr': number, 'pr_node_id': pull['node_id'],
@@ -78,40 +68,40 @@ def permalink(api, prefix, pull, finding):
             return base64.b64decode(value['content']).decode().splitlines()
         before, after = lines(head), lines(merged)
     except (app.Rejected, ValueError, TypeError, KeyError):
-        return f"https://github.com/{app.REPOSITORY}/pull/{pull['number']}/files"
+        return None
     line = finding['line'] - 1
     for source, destination, count in SequenceMatcher(None, before, after, autojunk=False).get_matching_blocks():
         if source <= line < source + count:
             return link + f'#L{destination + line - source + 1}'
-    return link
+    return None
 
 
 def file_issues(api, number):
     prefix = '/repos/' + app.REPOSITORY
     pull = api.request(prefix + f'/pulls/{number}')
     record = approved_record(api, prefix, pull)
-    if record is None:
+    if not record or not record.get('p3_actions'):
         return 0
-    findings = record['p3']
-    if not findings:
-        return 0
+    findings = {finding['id']: finding for finding in record['p3']}
     issues = api.pages(prefix + '/issues?state=all')
     filed = 0
-    for finding in findings:
+    for action in record['p3_actions']:
+        finding = findings[action['id']]
         key = contract.digest(contract.canonical([app.REPOSITORY_ID, number, finding['id']]))
         marker = f'<!-- dev-review-p3:{key} -->'
         if any('pull_request' not in row and (row.get('body') or '').startswith(marker + '\n')
                for row in issues):
             continue
-        parts = [marker, f"Minor follow-up from #{number}.",
-                 f"[Affected code]({permalink(api, prefix, pull, finding)})"]
-        for title, field in [('When it happens', 'trigger'), ('Observed behavior', 'observed'),
-                             ('Expected behavior', 'expected'), ('Why it matters', 'consequence'),
-                             ('Acceptance check', 'acceptance')]:
-            parts.append('### ' + title + '\n\n' + '\n'.join('    ' + line for line in
-                         finding[field].splitlines()))
+        link = permalink(api, prefix, pull, finding)
+        if link is None:
+            continue
+        parts = [marker, f"Minor follow-up from #{number}.", f"[Affected code]({link})"]
+        for title, detail in [('When it happens', finding['trigger']), ('Observed behavior', action['remaining_gap']),
+                              ('Expected behavior', finding['expected']), ('Why it matters', finding['consequence']),
+                              ('Change to make', action['proposed_change']), ('Acceptance check', action['acceptance'])]:
+            parts.append('### ' + title + '\n\n' + '\n'.join('    ' + line for line in detail.splitlines()))
         result = api.request(prefix + '/issues', 'POST', {
-            'title': finding['title'].replace('@', '＠'), 'body': '\n\n'.join(parts)})
+            'title': action['title'].replace('@', '＠'), 'body': '\n\n'.join(parts)})
         require(isinstance(result, dict) and type(result.get('number')) is int,
                 'P3 issue write is unconfirmed')
         filed += 1
