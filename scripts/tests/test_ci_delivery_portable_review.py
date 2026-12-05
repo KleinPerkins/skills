@@ -2,9 +2,6 @@ import json
 import subprocess
 import os
 import socket
-import subprocess
-import os
-import socket
 import sys
 import tempfile
 import unittest
@@ -252,7 +249,20 @@ class ReviewRunnerTests(unittest.TestCase):
         self.assertEqual(opener.open.call_args.args[0].full_url, 'http://127.0.0.1:5123/v1/chat/completions')
         self.assertEqual(stages, ['local_request_started', 'service_acknowledged', 'report_returned'])
         sent = json.loads(opener.open.call_args.args[0].data)
-        self.assertEqual(sent['response_format']['json_schema']['schema'], contract.REPORT_SCHEMA)
+        fields = sent['response_format']['json_schema']['schema']['properties']
+        self.assertEqual(fields['summary']['maxLength'], contract.SUMMARY_LIMIT)
+        self.assertEqual(fields['findings']['maxItems'], contract.REPORT_ITEM_LIMIT)
+        finding = fields['findings']['items']['properties']
+        self.assertEqual(finding['line']['minimum'], 1)
+        self.assertEqual(finding['id']['pattern'], '^' + contract.FINDING_ID + '$')
+        self.assertEqual(finding['title']['maxLength'], contract.TITLE_LIMIT)
+        self.assertEqual(fields['resolutions']['maxItems'], 0)
+        self.assertNotIn('maxLength', contract.REPORT_SCHEMA['properties']['summary'])
+        with patch.object(runner.urllib.request, 'build_opener', return_value=opener):
+            runner.invoke(route, {'prior_blockers': [{'id': 'existing'}]}, contract.RUBRIC, stages.append)
+        sent = json.loads(opener.open.call_args.args[0].data)
+        self.assertEqual(sent['response_format']['json_schema']['schema']['properties']
+                         ['resolutions']['maxItems'], contract.REPORT_ITEM_LIMIT)
 
     def test_fallback_runs_on_transport_failure_only(self):
         current = target()
@@ -271,6 +281,28 @@ class ReviewRunnerTests(unittest.TestCase):
                 self.assertEqual(runner.capture(api, Path(tmp), None, current['repository'], 2, routes, []),
                                  expected)
                 self.assertEqual(invoke.call_count, count)
+
+    def test_format_diagnostics_omit_provider_error_bodies(self):
+        current = target()
+        owner = {'id': runner.creation.OWNER_ID, 'type': 'User'}
+        api = Mock()
+        api.call.return_value = owner
+        routes = [{'name': 'first', 'repository_id': current['repository_id']},
+                  {'name': 'second', 'repository_id': current['repository_id']}]
+        errors = [contract.Invalid('invalid finding ID'), OSError('private provider body')]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch.object(runner, 'target', return_value=({'user': owner}, current['base_sha'])), \
+                 patch.object(runner, 'freeze', side_effect=lambda *args: {'tuple': current}), \
+                 patch.object(runner, 'base_review_policy', return_value={}), \
+                 patch.object(runner, 'page_comments', return_value=[]), \
+                 patch.object(runner, 'invoke', side_effect=errors):
+                self.assertEqual(runner.capture(api, root, None, current['repository'], 2, routes, []),
+                                 'unavailable')
+            rows = [json.loads(line) for line in (root / 'progress.jsonl').read_text().splitlines()]
+            reasons = [row['reason'] for row in rows
+                       if row['stage'] == 'failed_to_return_a_usable_report']
+        self.assertEqual(reasons, ['invalid finding ID', 'OSError'])
 
 
 class P3IssuesTests(unittest.TestCase):

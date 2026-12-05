@@ -168,6 +168,10 @@ def invoke(route, packet, instructions, progress, *, schema=contract.REPORT_SCHE
     data = contract.canonical({'instructions': instructions, 'packet': packet, 'response_schema': schema})
     require(len(data) <= MAX_INPUT, 'review packet exceeds limit')
     if route['kind'] in ('local', 'local-socket'):
+        if schema is contract.REPORT_SCHEMA:
+            schema = contract.local_report_schema()
+            if not (packet.get('prior_blockers') or packet.get('prior_p3')):
+                schema['properties']['resolutions']['maxItems'] = 0
         body = contract.canonical({'model': route['model'], 'stream': False,
                 'response_format': {'type': 'json_schema', 'json_schema': {
                     'name': 'dev_review', 'strict': True, 'schema': schema}},
@@ -376,7 +380,8 @@ def capture(api, root, repo, name, number, routes, context, *, signing=None, exp
         raise
     for route in routes:
         attempt = uuid.uuid4().hex
-        progress = lambda stage: status_log(root, attempt=attempt, route=route['name'], stage=stage)
+        def progress(stage, **details):
+            status_log(root, attempt=attempt, route=route['name'], stage=stage, **details)
         started = contract.utc()
         progress('dispatch')
         try:
@@ -385,8 +390,11 @@ def capture(api, root, repo, name, number, routes, context, *, signing=None, exp
             contract.validate_report(report)
             require({row['id'] for row in report['resolutions']}
                     <= {row['id'] for row in packet['prior_blockers'] + packet['prior_p3']}, 'unknown resolution')
-        except (ValueError, OSError, KeyError, TypeError, http.client.HTTPException, legacy.CaptureError, subprocess.SubprocessError):
-            progress('failed_to_return_a_usable_report')
+        except (ValueError, OSError, KeyError, TypeError, http.client.HTTPException,
+                legacy.CaptureError, subprocess.SubprocessError) as error:
+            # Contract refusals use fixed messages. Provider and OS errors may embed response data.
+            reason = str(error) if type(error) is contract.Invalid else type(error).__name__
+            progress('failed_to_return_a_usable_report', reason=reason)
             if route is not routes[-1]:
                 progress('trying_fallback')
             continue
