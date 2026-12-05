@@ -11,7 +11,7 @@ and downstream pins have separate lifecycle controls.
 The protected [reviewer enrollment registry](.github/review-enrollments.json)
 defines the active review route for this public Personal repository. The Reviewer
 App applies the policy on main. See the [signed review runbook](docs/runbooks/signed-pull-request-review.md)
-for the staged successor and its activation requirements.
+for the signed workflow and its activation requirements.
 
 Bootstrap evidence: [initial admission PR #2](https://github.com/KleinPerkins/skills/pull/2),
 [main CI run 44696726922](https://github.com/KleinPerkins/skills/actions/runs/44696726922),

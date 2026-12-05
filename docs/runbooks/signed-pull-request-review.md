@@ -1,9 +1,8 @@
 # Signed pull request review for public Skills
 
-This source stages provider-neutral review for the public Skills repository
-(GitHub ID 1461925043). The existing review procedure governs delivery until
-protected main activates the new policy. Keep the public repository's CI
-shards and Reviewer App protections in force during activation.
+The public Skills repository (GitHub ID 1461925043) loads its signed review
+policy from protected main. Its existing CI shards and Reviewer App controls
+continue to govern delivery.
 
 After activation, Factory or another authoring agent opens the pull request
 as a draft and requests review from the dedicated broker. GitHub permissions
