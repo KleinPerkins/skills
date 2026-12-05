@@ -17,7 +17,9 @@ scrutiny and user-testing assistants. When Factory proposes multiple calls toget
 the hook defers the additional calls. The worker receives the running task’s
 report, then retries a deferred call on its own. A missing completion keeps the
 slot closed for that worker. Report the failure to the Mission orchestrator so
-it can recover through Factory's normal validator retry.
+it can recover through Factory's normal validator retry. In a project with a
+portable selection, the slot releases after the matching child reports a
+result or an explicit error.
 
 Run `bash bootstrap.sh --install-factory-routing <verified-main-sha>` from the reviewed Skills
 primary checkout. Use the full protected-main commit SHA verified after merge. The bootstrap exports the package from that Git object. The standard Skills bootstrap skips this Factory plugin.

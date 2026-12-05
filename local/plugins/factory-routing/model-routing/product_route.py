@@ -20,7 +20,8 @@ from factory_seed import CORE, PRODUCT_INTENTS, V1, baseline, default_selection,
 from catalog import parse_json, resolve, validate, validate_pair
 from factory_models import LOCAL, host_models, native_runtime, native_script_call, verify_deepseek, verify_linked
 from factory_sessions import (PRODUCT_MARKER, check_validation, native_path, origin, record_dispatch,
-                              session_header, task_use_id, validation_dispatch, verify_child_model, verify_return)
+                              session_header, stop_outcome, task_use_id, validation_dispatch,
+                              verify_child_model, verify_return)
 from routing import open_store, state_path
 
 
@@ -311,9 +312,8 @@ def handle(event, root=ROOT):
         # background child finishes. Its session_id belongs to that parent.
         # verify_return separately checks the registered child's own header
         # and settings. See https://docs.factory.com/harness/hooks#task-subagents.
-        if str(event.get("task_name", "")).startswith("factory-validation/"):
-            check_validation(state_path().with_name("factory-session-origins.sqlite3"), scope(event.get("cwd")),
-                             event.get("session_id"), event["task_name"], finish=True)
+        succeeded = stop_outcome(event)
+        if succeeded is None:
             return {}
         marker = PRODUCT_MARKER.fullmatch(str(event.get("task_name", "")))
         if marker and marker[1].startswith(session_key(event) + "-"):
@@ -321,7 +321,6 @@ def handle(event, root=ROOT):
             record = store.inspect(marker[1])
             if record["scope"] != scope(event.get("cwd")):
                 raise ValueError("native completion belongs to a different project")
-            succeeded = not event.get("task_error") and bool(event.get("task_result"))
             if succeeded and record["status"] == "running":
                 verify_return(state_path().with_name("factory-session-origins.sqlite3"),
                               record["scope"], event["session_id"], event["task_name"], record["selected"])

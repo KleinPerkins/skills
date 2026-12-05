@@ -529,13 +529,36 @@ class AdapterTests(unittest.TestCase):
             adapter.child_tool_guard(child("inspection"))
         confirmed = child(marker)
         self.assertEqual(adapter.child_tool_guard(confirmed), {})
+        other = child(marker)
         with self.assertRaisesRegex(ValueError, "differs"):
-            adapter.child_tool_guard(child(marker))
-        adapter.handle(dict(hook_event_name="SubagentStop", task_name=marker, session_id=self.parent_id, cwd=str(self.project)))
+            adapter.child_tool_guard(other)
+        stop = dict(hook_event_name="SubagentStop", task_name=marker, session_id=self.parent_id, cwd=str(self.project))
+        with self.assertRaisesRegex(ValueError, "exactly one registered"):
+            serial.handle(dict(stop, task_result="Validator report"))
+        Path(other["transcript_path"]).unlink()
+        self.assertIsNone(serial.handle(stop))
+        self.assertEqual(adapter.child_tool_guard(confirmed), {})
+        self.assertIsNone(serial.handle(dict(event, hook_event_name="PostToolUse", tool_input=changed)))
+        self.assertEqual(serial.handle(event)["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertIsNone(serial.handle(dict(stop, task_result="Validator report")))
         with self.assertRaisesRegex(ValueError, "differs"):
             adapter.child_tool_guard(confirmed)
-        self.assertIsNone(serial.handle(dict(event, hook_event_name="PostToolUse", tool_input=changed)))
         self.assertIsNone(serial.handle(event))
+        self.assertIsNone(serial.handle(dict(stop, task_result="Validator report")))
+        self.assertEqual(serial.handle(event)["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_incomplete_child_stop_does_not_release_routing_capacity(self):
+        self.select()
+        marker = self.start()["hookSpecificOutput"]["updatedInput"]["description"]
+        self.native_child(marker)
+        event = dict(hook_event_name="SubagentStop", task_name=marker, session_id=self.parent_id,
+                     cwd=str(self.project))
+        for fields in ({}, {"task_result": ""}, {"task_result": "  "}, {"task_error": ""}):
+            with self.subTest(fields=fields):
+                self.assertEqual(adapter.handle(dict(event, **fields), self.root), {})
+                self.assertTrue(self.store.active(self.scope))
+        self.assertEqual(adapter.handle(dict(event, task_result="Complete"), self.root), {})
+        self.assertFalse(self.store.active(self.scope))
 
     def test_native_applies_a_typed_role_setting_and_records_failure(self):
         c = self.catalog

@@ -30,28 +30,42 @@ def validation_dispatch(path, scope, parent, tool, use_id):
     return marker
 
 
-def validation_fingerprint(path, scope, parent, marker):
+def stop_outcome(event):
+    """Recognize an explicit outcome from Factory's cooperative stop report."""
+    error, result = event.get("task_error"), event.get("task_result")
+    if isinstance(error, str) and error.strip():
+        return False
+    if isinstance(result, str) and result.strip():
+        return True
+    return None
+
+
+def finish_validation(path, scope, parent, marker):
     private_database(path)
-    with closing(sqlite3.connect(path, timeout=5)) as db:
-        record = db.execute("SELECT fingerprint FROM validators WHERE marker=? AND scope=? AND parent=?",
-                            (marker, scope, parent)).fetchone()
-    if record is None:
-        raise ValueError("missing original Mission validator call")
-    return record[0]
+    with closing(sqlite3.connect(path, timeout=5)) as db, db:
+        record = db.execute("SELECT target, child, finished, fingerprint FROM validators "
+                            "WHERE marker=? AND scope=? AND parent=?", (marker, scope, parent)).fetchone()
+        if record is None:
+            raise ValueError("missing original Mission validator call")
+        target, bound, finished, fingerprint = record
+        if finished:
+            return None
+        child = returned_child(path, scope, parent, marker, target).stem
+        if bound is not None and bound != child:
+            raise ValueError("returned Mission validator differs from its bound child")
+        result = db.execute("UPDATE validators SET child=?, finished=1 WHERE marker=? AND scope=? AND parent=? "
+                            "AND finished=0 AND (child IS NULL OR child=?)", (child, marker, scope, parent, child))
+        return fingerprint if result.rowcount == 1 else None
 
 
-def check_validation(path, scope, parent, marker, *, target=None, child=None, finish=False):
+def check_validation(path, scope, parent, marker, *, target, child):
     if not VALIDATION_MARKER.fullmatch(marker):
         raise ValueError("missing native Mission validator dispatch receipt")
     private_database(path)
     with closing(sqlite3.connect(path, timeout=5)) as db, db:
-        if finish:
-            result = db.execute("UPDATE validators SET finished=1 WHERE marker=? AND scope=? AND parent=?",
-                                (marker, scope, parent))
-        else:
-            result = db.execute("UPDATE validators SET child=? WHERE marker=? AND scope=? AND parent=? "
-                                "AND target=? AND finished=0 AND (child IS NULL OR child=?)",
-                                (child, marker, scope, parent, target, child))
+        result = db.execute("UPDATE validators SET child=? WHERE marker=? AND scope=? AND parent=? "
+                            "AND target=? AND finished=0 AND (child IS NULL OR child=?)",
+                            (child, marker, scope, parent, target, child))
         if result.rowcount != 1:
             raise ValueError("native Mission validator differs from its recorded dispatch")
 
@@ -215,8 +229,8 @@ def verify_child_model(path, selected):
         raise ValueError("executing Factory child model or provider differs from its assignment")
 
 
-def verify_return(path, scope, parent, marker, selected):
-    """Check the local records for a child, including one that used no tools."""
+def returned_child(path, scope, parent, marker, expected_target):
+    """Match the returned Task to one registered child, including a read-only result."""
     private_database(path)
     with closing(sqlite3.connect(path, timeout=5)) as db:
         has_transcripts = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='transcripts'").fetchone()
@@ -233,9 +247,14 @@ def verify_return(path, scope, parent, marker, selected):
             if (header.get("type") != "session_start" or header.get("id") != sid
                     or header.get("callingSessionId") != parent or not header.get("callingToolUseId")
                     or scope != "factory:" + str(Path(header.get("cwd", "")).resolve(strict=True))
-                    or target != selected["target"]):
+                    or target != expected_target):
                 raise ValueError("returned child differs from its assigned native identity")
             matches.append(transcript)
     if len(matches) != 1:
         raise ValueError("expected exactly one registered Factory child for the returned assignment")
-    verify_child_model(matches[0], selected)
+    return matches[0]
+
+
+def verify_return(path, scope, parent, marker, selected):
+    child = returned_child(path, scope, parent, marker, selected["target"])
+    verify_child_model(child, selected)
