@@ -105,6 +105,20 @@ class StoreTests(unittest.TestCase):
             self.store.select("work", self.catalog, fleet="absent@1")
         self.assertEqual(self.store.selection("work"), before)
 
+    def test_shared_and_symlinked_parent_rejected_before_creation(self):
+        parent = self.path.parent / "shared"
+        parent.mkdir()
+        parent.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, "private directory"):
+            Store(parent / "state")
+        self.assertFalse((parent / "state").exists())
+        parent.chmod(0o700)
+        alias = self.path.parent / "alias"
+        alias.symlink_to(parent, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "private directory"):
+            Store(alias / "state")
+        self.assertFalse((parent / "state").exists())
+
     def test_active_drift_rejected_and_explicit_pair_required(self):
         changed = copy.deepcopy(self.catalog)
         changed["deployments"]["model@1"]["model"] = "new-model"

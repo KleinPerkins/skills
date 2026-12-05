@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import sqlite3
-import stat
 import sys
 
 # Also used from an immutable release with Python isolated mode.
@@ -25,11 +24,6 @@ def state_path():
 def open_store(path=None):
     path = Path(path or state_path())
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    info = path.parent.lstat()
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
-        raise ValueError("routing state needs a private directory owned by this user")
-    if path.is_symlink():
-        raise ValueError("routing database must be a regular file")
     return Store(path)
 
 

@@ -36,7 +36,10 @@ def _expected(value, actual, label):
 
 
 def private_database(path):
-    # The caller supplies a private directory. Never create parent directories.
+    directory = Path(path).parent.lstat()
+    if (not stat.S_ISDIR(directory.st_mode) or directory.st_uid != os.getuid()
+            or directory.st_mode & 0o077):
+        raise ValueError("routing state needs a private directory owned by this user")
     try:
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     except FileExistsError:
