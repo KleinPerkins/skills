@@ -2,6 +2,8 @@
 """Attach routing context to a submitted work request without running any tools."""
 
 import json
+from pathlib import Path
+import sqlite3
 import re
 import sys
 
@@ -77,9 +79,10 @@ ROUTING_CONTEXT = (
     "classifier and specialists. Relay the results to the Workstream orchestrator.\n\n"
     "For both modes: Follow route-work and verify actual model identities. Use only "
     "generic role and complexity signals for classification. Wait for each local job to "
-    "return before starting another. Report local provider or model failures. A cloud "
-    "coding exception requires explicit operator consent and a separate operator-started "
-    "session.\n\n"
+    "return before starting another. Report local provider or model failures. Follow "
+    "the active portable fleet for work approved for its providers. For a project with "
+    "no portable selection, a cloud coding exception requires explicit operator consent "
+    "and a separate operator-started session.\n\n"
 )
 
 
@@ -104,8 +107,15 @@ def main():
     output = {}
     if isinstance(event, dict) and event.get("hook_event_name") == "UserPromptSubmit" \
             and requested_work(event.get("prompt")):
-        output = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
-                                        "additionalContext": ROUTING_CONTEXT.rstrip()}}
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        try:
+            from product_route import context
+            portable = context(event.get("cwd"))
+            output = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                            "additionalContext": ROUTING_CONTEXT.rstrip() +
+                                            ("\n\n" + portable if portable else "")}}
+        except (ValueError, OSError, sqlite3.Error) as error:
+            output = {"decision": "block", "reason": f"Factory product routing: {error}"}
     print(json.dumps(output))
 
 

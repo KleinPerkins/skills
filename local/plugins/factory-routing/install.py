@@ -2,25 +2,28 @@
 import argparse
 import fcntl
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
-from urllib.parse import urlsplit
+import sys
 
 
 SOURCE = Path(__file__).resolve().parent
 MARKET = "factory-routing"
 PLUGIN = "model-routing@factory-routing"
-LOCAL = {
-    "routing-local-simple-code": "LM Studio · qwen/qwen3-coder-30b",
-    "routing-local-complex-code": "LM Studio · qwen/qwen3.6-35b-a3b",
-    "routing-local-review": "LM Studio · muse-glimmer-30b",
-    "routing-local-flint": "LM Studio · flint",
-}
+RELEASE_DIRS = ("local/plugins/factory-routing", "local/tools/product-routing")
+sys.path.insert(0, str(SOURCE / "model-routing"))
+import factory_models
+import factory_seed
+
+LOCAL = factory_models.LOCAL
+configured_local_model = factory_models.configured_local_model
 
 
 def read_json(path):
@@ -42,34 +45,45 @@ def run(argv):
     return result.stdout
 
 
-def configured_local_model(models, label):
-    entries = [row for row in models if isinstance(row, dict) and row.get("displayName") == label]
-    if len(entries) != 1:
-        return False
-    entry = entries[0]
-    endpoint = urlsplit(entry.get("baseUrl", ""))
-    return (entry.get("model") == label.removeprefix("LM Studio · ")
-            and entry.get("provider") == "generic-chat-completion-api"
-            and endpoint.scheme in ("http", "https")
-            and endpoint.hostname in ("localhost", "127.0.0.1", "::1")
-            and endpoint.port is not None
-            and endpoint.path.rstrip("/") == "/v1"
-            and not (endpoint.username or endpoint.password or endpoint.query or endpoint.fragment))
-
-
 def host_models(droid, config):
-    block = run([droid, "exec", "--help"]).partition("Custom Models:")[2].partition("Model details:")[0]
-    configured = read_json(config).get("customModels", [])
-    selected = {}
-    for role, label in LOCAL.items():
-        if not configured_local_model(configured, label):
-            raise ValueError(f"Factory's configured provider is not the required local model for {role}")
-        ids = [m[1] for line in block.splitlines()
-               if (m := re.fullmatch(r"\s*(custom:\S+)\s{2,}(.+?)\s*", line)) and m[2] == label]
-        if len(ids) != 1:
-            raise ValueError(f"Factory must advertise exactly one local model for {role}")
-        selected[role] = ids[0]
-    return selected
+    return factory_models.host_models(droid, config, run)
+
+
+def verify_release(source, checkout, revision):
+    """Verify the installer is reading the exact published export before writing."""
+    def git(*args):
+        return subprocess.check_output(
+            ["git", "--no-replace-objects", "-C", str(checkout), *args],
+            stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+
+    origin = git("remote", "get-url", "origin").decode().strip()
+    if origin not in ("git@github.com:KleinPerkins/skills.git", "https://github.com/KleinPerkins/skills.git"):
+        raise ValueError("Factory routing requires the public Skills checkout")
+    for ref in ("HEAD", "refs/remotes/origin/main"):
+        if git("rev-parse", "--verify", ref).decode().strip() != revision:
+            raise ValueError("Factory routing requires the selected published Skills main revision")
+
+    root = source.parents[2]
+    expected = set()
+    archive = git("archive", revision, "--", *RELEASE_DIRS)
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as release:
+        for member in release:
+            if member.isdir():
+                continue
+            path = root / member.name
+            if (not member.isfile() or path.is_symlink() or not path.is_file()
+                    or path.read_bytes() != release.extractfile(member).read()):
+                raise ValueError(f"Factory routing export differs from the selected revision: {member.name}")
+            expected.add(member.name)
+    actual = set()
+    for folder in RELEASE_DIRS:
+        for path in (root / folder).rglob("*"):
+            if path.is_symlink():
+                raise ValueError("Factory routing export contains an unexpected symlink")
+            if path.is_file():
+                actual.add(path.relative_to(root).as_posix())
+    if actual != expected:
+        raise ValueError("Factory routing export contains unexpected or missing files")
 
 
 def payload(source, models):
@@ -88,6 +102,20 @@ def payload(source, models):
                     raise ValueError("routing package model template is invalid")
                 raw = raw.replace(marker, models[path.stem].encode())
             files[name] = raw
+    # Package the canonical tool from this same reviewed export. Factory's
+    # cache is a release projection; the editable source lives on the tool shelf.
+    core = factory_seed.tool_directory(source / "model-routing")
+    for folder in ("runtime", "definitions"):
+        paths = sorted((core / folder).glob("*.py" if folder == "runtime" else "*.json"))
+        if not paths or any(not p.is_file() or p.is_symlink() for p in paths):
+            raise ValueError(f"incomplete product-routing {folder} export")
+        for path in paths:
+            files[f"model-routing/product-routing/{folder}/{path.name}"] = path.read_bytes()
+    catalog = factory_seed.baseline(source, core / "definitions")
+    for target, model in models.items():
+        catalog["deployments"][target + "@1"]["model"] = model
+    for target in sorted(factory_seed.generated_targets(catalog)):
+        files[f"model-routing/droids/{target}.md"] = factory_seed.product_droid(catalog, target)
     return files
 
 
@@ -145,11 +173,13 @@ def main():
     action.add_argument("--apply", action="store_true")
     action.add_argument("--doctor", action="store_true")
     parser.add_argument("--revision", required=True)
+    parser.add_argument("--source-repo", required=True, type=Path)
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}", args.revision):
         parser.error("an exact reviewed Skills revision is required")
     droid = shutil.which("droid") or "/Applications/Factory.app/Contents/Resources/bin/droid"
     try:
+        verify_release(SOURCE, args.source_repo, args.revision)
         home = Path.home()
         files = payload(SOURCE, host_models(droid, home / ".factory/settings.json"))
         content_digest = hashlib.sha256(json.dumps({k: hashlib.sha256(v).hexdigest()

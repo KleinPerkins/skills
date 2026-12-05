@@ -1,0 +1,113 @@
+{
+  "routing-architecture@1": {
+    "provider": "linked-chatgpt",
+    "model": "custom:chatgpt/gpt-6.2-astra",
+    "capabilities": [
+      "architecture",
+      "product-requirements"
+    ],
+    "settings": {}
+  },
+  "routing-classifier@1": {
+    "provider": "linked-chatgpt",
+    "model": "custom:chatgpt/gpt-6-luna",
+    "capabilities": [
+      "classify",
+      "product-orchestration"
+    ],
+    "settings": {}
+  },
+  "routing-design@1": {
+    "provider": "linked-chatgpt",
+    "model": "custom:chatgpt/gpt-5.6-terra",
+    "capabilities": [
+      "design",
+      "product-acceptance"
+    ],
+    "settings": {}
+  },
+  "routing-local-complex-code@1": {
+    "provider": "lm-studio",
+    "model": "@model:routing-local-complex-code@",
+    "capabilities": [
+      "implement"
+    ],
+    "settings": {}
+  },
+  "routing-local-flint@1": {
+    "provider": "lm-studio",
+    "model": "@model:routing-local-flint@",
+    "capabilities": [
+      "maintain",
+      "product-orchestration",
+      "product-delivery"
+    ],
+    "settings": {}
+  },
+  "routing-local-review@1": {
+    "provider": "lm-studio",
+    "model": "@model:routing-local-review@",
+    "capabilities": [
+      "review",
+      "product-delivery",
+      "product-maintenance"
+    ],
+    "settings": {}
+  },
+  "routing-local-simple-code@1": {
+    "provider": "lm-studio",
+    "model": "@model:routing-local-simple-code@",
+    "capabilities": [
+      "implement"
+    ],
+    "settings": {}
+  },
+  "linked-coordinator@1": {
+    "provider": "linked-chatgpt",
+    "model": "custom:chatgpt/gpt-6.2-sol",
+    "capabilities": [
+      "product-orchestration"
+    ],
+    "settings": {}
+  },
+  "codex-sol@1": {
+    "provider": "linked-chatgpt",
+    "model": "custom:chatgpt/gpt-6.2-sol",
+    "capabilities": [
+      "implement",
+      "maintain",
+      "product-delivery",
+      "product-maintenance"
+    ],
+    "settings": {}
+  },
+  "codex-astra@1": {
+    "provider": "linked-chatgpt",
+    "model": "custom:chatgpt/gpt-6.2-astra",
+    "capabilities": [
+      "implement",
+      "review"
+    ],
+    "settings": {}
+  },
+  "deepseek-flash@1": {
+    "provider": "deepseek",
+    "model": "custom:DeepSeek-V4.1-Flash-0",
+    "capabilities": [
+      "classify"
+    ],
+    "settings": {}
+  },
+  "deepseek-pro@1": {
+    "provider": "deepseek",
+    "model": "custom:DeepSeek-V4-Pro-0",
+    "capabilities": [
+      "architecture",
+      "design",
+      "product-acceptance",
+      "product-orchestration",
+      "product-requirements"
+    ],
+    "settings": {}
+  }
+}

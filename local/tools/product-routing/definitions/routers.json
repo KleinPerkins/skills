@@ -1,0 +1,125 @@
+{
+  "product-balanced@1": {
+    "rules": [
+      {
+        "intent": "classify",
+        "complexity": "any",
+        "slot": "classify"
+      },
+      {
+        "intent": "design",
+        "complexity": "any",
+        "slot": "design"
+      },
+      {
+        "intent": "architecture",
+        "complexity": "any",
+        "slot": "architecture"
+      },
+      {
+        "intent": "implement",
+        "complexity": "any",
+        "slot": "implement"
+      },
+      {
+        "intent": "review",
+        "complexity": "any",
+        "slot": "review"
+      },
+      {
+        "intent": "maintain",
+        "complexity": "any",
+        "slot": "maintain"
+      },
+      {
+        "intent": "implement",
+        "complexity": "complex",
+        "slot": "implement-complex"
+      },
+      {
+        "intent": "orchestrate",
+        "complexity": "any",
+        "slot": "orchestrate"
+      },
+      {
+        "intent": "specify",
+        "complexity": "any",
+        "slot": "specify"
+      },
+      {
+        "intent": "accept",
+        "complexity": "any",
+        "slot": "accept"
+      },
+      {
+        "intent": "deliver",
+        "complexity": "any",
+        "slot": "deliver"
+      },
+      {
+        "intent": "tooling",
+        "complexity": "any",
+        "slot": "tooling"
+      }
+    ]
+  },
+  "product-simple@1": {
+    "rules": [
+      {
+        "intent": "classify",
+        "complexity": "any",
+        "slot": "classify"
+      },
+      {
+        "intent": "design",
+        "complexity": "any",
+        "slot": "design"
+      },
+      {
+        "intent": "architecture",
+        "complexity": "any",
+        "slot": "architecture"
+      },
+      {
+        "intent": "implement",
+        "complexity": "any",
+        "slot": "implement"
+      },
+      {
+        "intent": "review",
+        "complexity": "any",
+        "slot": "review"
+      },
+      {
+        "intent": "maintain",
+        "complexity": "any",
+        "slot": "maintain"
+      },
+      {
+        "intent": "orchestrate",
+        "complexity": "any",
+        "slot": "orchestrate"
+      },
+      {
+        "intent": "specify",
+        "complexity": "any",
+        "slot": "specify"
+      },
+      {
+        "intent": "accept",
+        "complexity": "any",
+        "slot": "accept"
+      },
+      {
+        "intent": "deliver",
+        "complexity": "any",
+        "slot": "deliver"
+      },
+      {
+        "intent": "tooling",
+        "complexity": "any",
+        "slot": "tooling"
+      }
+    ]
+  }
+}

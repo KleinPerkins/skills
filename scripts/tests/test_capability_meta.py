@@ -85,9 +85,10 @@ class CapabilityMetadataTests(unittest.TestCase):
 
     def test_real_manifest_inventory_matches_explicit_allowlist(self) -> None:
         paths = discover_metadata(REPO)
-        self.assertEqual(len(paths), 41)
+        self.assertEqual(len(paths), 42)
         self.assertIn(REPO / "local/plugins/factory-routing/meta.yml", paths)
         self.assertIn(REPO / "local/tools/private-distribution/meta.yml", paths)
+        self.assertIn(REPO / "local/tools/product-routing/meta.yml", paths)
         observed = set()
         observed_quoted = set()
         runtime_contracts = []
@@ -241,7 +242,7 @@ class CapabilityMetadataTests(unittest.TestCase):
 
     def test_action_plan_is_deterministic_complete_and_space_safe(self) -> None:
         manifests = build_action_plan(REPO)
-        self.assertEqual(len(manifests), 41)
+        self.assertEqual(len(manifests), 42)
         self.assertEqual(
             [manifest.directory for manifest in manifests],
             sorted(manifest.directory for manifest in manifests),

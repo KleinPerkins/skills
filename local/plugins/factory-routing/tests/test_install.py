@@ -1,6 +1,9 @@
+import hashlib
 from importlib.util import module_from_spec, spec_from_file_location
 import json
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -36,6 +39,86 @@ class RoutingTests(unittest.TestCase):
         with patch.object(routing, "run", return_value="\n".join(lines)):
             with self.assertRaisesRegex(ValueError, "exactly one"):
                 routing.host_models("droid", settings)
+
+    def test_bootstrap_renders_factory_and_core_from_the_published_commit(self):
+        workspace = Path(self.enterContext(TemporaryDirectory())).resolve()
+        primary = workspace / "skills"
+        primary.mkdir()
+        (primary / "global").mkdir()
+        source = ROOT.parents[2]
+        shutil.copy2(source / "bootstrap.sh", primary)
+        plugin = primary / "local/plugins/factory-routing"
+        core = primary / "local/tools/product-routing"
+        shutil.copytree(ROOT, plugin)
+        shutil.copytree(source / "local/tools/product-routing", core)
+        roles = core / "definitions/roles.json"
+        recorded = hashlib.sha256(roles.read_bytes()).hexdigest()
+        env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=primary, env=env, text=True).strip()
+
+        git("init", "-q", "--template=")
+        git("remote", "add", "origin", "https://github.com/KleinPerkins/skills.git")
+        git("add", "bootstrap.sh", "local")
+        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "commit", "-qm", "Factory release fixture")
+        revision = git("rev-parse", "HEAD")
+        roles.write_text("{}")
+
+        # The real bootstrap and installer wrapper run up to the registration boundary.
+        # Intercept Python to exercise the archived renderer with synthetic model aliases.
+        probe = workspace / "render.py"
+        probe.write_text('''import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import sys
+assert sys.argv[1:3] == ["-I", "-B"]
+installer = Path(sys.argv[3])
+assert sys.argv[4:6] == ["--apply", "--revision"]
+spec = importlib.util.spec_from_file_location("archived_installer", installer)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+assert sys.argv[7] == "--source-repo"
+module.verify_release(installer.parent, Path(sys.argv[8]), sys.argv[6])
+alias = "custom:fixture-model"
+files = module.payload(installer.parent, dict.fromkeys(module.LOCAL, alias))
+print(json.dumps(dict(revision=sys.argv[6],
+    roles_sha256=hashlib.sha256(files["model-routing/product-routing/definitions/roles.json"]).hexdigest(),
+    local_model=alias in files["model-routing/droids/routing-local-review.md"].decode())))
+''')
+        shim_dir = workspace / "bin"
+        shim_dir.mkdir()
+        shim = shim_dir / "python3"
+        shim.write_text('#!/bin/bash\nexec "$FACTORY_TEST_PYTHON" -I -B "$FACTORY_TEST_PROBE" "$@"\n')
+        shim.chmod(0o700)
+        env.update(PATH=str(shim_dir) + os.pathsep + env.get("PATH", ""),
+                   FACTORY_TEST_PYTHON=sys.executable, FACTORY_TEST_PROBE=str(probe))
+        install = ["bash", "bootstrap.sh", "--install-factory-routing", revision]
+        refused = subprocess.run(install, cwd=primary, env=env, capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("published Skills main revision", refused.stdout + refused.stderr)
+        git("update-ref", "refs/remotes/origin/main", revision)
+        result = subprocess.check_output(install, cwd=primary, env=env, text=True, timeout=10)
+        self.assertEqual(json.loads(result), dict(revision=revision, roles_sha256=recorded, local_model=True))
+        direct = [sys.executable, "-I", "-B", str(plugin / "install.py"), "--apply",
+                  "--revision", revision, "--source-repo", str(primary)]
+        refused = subprocess.run(direct, cwd=primary, env=env, capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("export differs from the selected revision", refused.stderr)
+        direct[direct.index("--revision") + 1] = "0" * 40
+        refused = subprocess.run(direct, cwd=primary, env=env, capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("selected published Skills main revision", refused.stderr)
+        git("remote", "set-url", "origin", "https://example.invalid/fixture/skills.git")
+        refused = subprocess.run(install, cwd=primary, env=env, capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("requires the public Skills checkout", refused.stdout + refused.stderr)
+        direct[direct.index("--revision") + 1] = revision
+        refused = subprocess.run(direct, cwd=primary, env=env, capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("requires the public Skills checkout", refused.stderr)
 
     def test_refuses_a_remote_endpoint_with_a_local_model_label(self):
         label = routing.LOCAL["routing-local-simple-code"]

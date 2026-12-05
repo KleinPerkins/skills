@@ -1,0 +1,160 @@
+{
+  "roles": {
+    "fixture-implementation@1": {
+      "outcome": "Produce the scoped candidate with decisive local behavior checks.",
+      "invoke": "Approved behavior and an isolated workspace are available.",
+      "inputs": [
+        "approved requirement and checks",
+        "isolated workspace",
+        "repository instructions"
+      ],
+      "decisions": "Own routine implementation choices within scope; do not self-approve independent review or product acceptance.",
+      "actions": [
+        "respond",
+        "Read",
+        "Edit"
+      ],
+      "evidence": [
+        "exact candidate revision or artifact",
+        "behavior and failure-case results",
+        "remaining risks"
+      ],
+      "completion": "The candidate and reproducible checks are ready for independent technical review.",
+      "escalation": "missing isolation, unavailable provider or a material product decision",
+      "handoff": "independent technical review via orchestration",
+      "examples": {
+        "success": "Implement theme persistence in a disposable checkout and pass its restart and write-failure checks.",
+        "handoff": "Return the scoped evidence packet to independent technical review via orchestration",
+        "boundary": "Stop and ask the product manager about missing isolation, unavailable provider or a material product decision"
+      },
+      "settings": {
+        "output_style": {
+          "type": "enum",
+          "choices": [
+            "evidence",
+            "brief"
+          ],
+          "default": "evidence"
+        }
+      }
+    }
+  },
+  "deployments": {
+    "fixture-cloud@1": {
+      "provider": "fixture-provider",
+      "model": "fixture-cloud-model",
+      "capabilities": [
+        "lifecycle"
+      ],
+      "settings": {
+        "effort": {
+          "type": "enum",
+          "choices": [
+            "low",
+            "medium"
+          ],
+          "default": "low"
+        }
+      }
+    }
+  },
+  "harnesses": {
+    "fixture-harness@1": {
+      "adapter": "fixture-only",
+      "capabilities": [
+        "lifecycle"
+      ],
+      "permissions": [
+        "respond",
+        "Read",
+        "Edit"
+      ],
+      "settings": {
+        "step_budget": {
+          "type": "integer",
+          "min": 1,
+          "max": 20,
+          "default": 5
+        }
+      }
+    }
+  },
+  "environments": {
+    "fixture-sandbox@1": {
+      "resource": "fixture-capacity",
+      "limit": 2,
+      "permissions": [
+        "respond",
+        "Read",
+        "Edit"
+      ],
+      "settings": {
+        "disposable": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    }
+  },
+  "profiles": {
+    "fixture-implementation@1": {
+      "role": "fixture-implementation@1",
+      "deployment": "fixture-cloud@1",
+      "harness": "fixture-harness@1",
+      "environment": "fixture-sandbox@1",
+      "target": "implementation",
+      "capabilities": [
+        "lifecycle"
+      ],
+      "permissions": [
+        "respond",
+        "Read",
+        "Edit"
+      ],
+      "supports": {
+        "role": [
+          "output_style"
+        ],
+        "deployment": [
+          "effort"
+        ],
+        "harness": [
+          "step_budget"
+        ],
+        "environment": [
+          "disposable"
+        ]
+      },
+      "settings": {
+        "role": {},
+        "deployment": {},
+        "harness": {},
+        "environment": {}
+      }
+    }
+  },
+  "fleets": {
+    "lifecycle-fixture@1": {
+      "limit": 2,
+      "slots": {
+        "implement": {
+          "role": "fixture-implementation@1",
+          "members": [
+            "fixture-implementation@1"
+          ]
+        }
+      }
+    }
+  },
+  "routers": {
+    "lifecycle-fixture@1": {
+      "rules": [
+        {
+          "intent": "implement",
+          "complexity": "any",
+          "slot": "implement"
+        }
+      ]
+    }
+  }
+}

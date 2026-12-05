@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import sqlite3
 import stat
 import sys
 import tempfile
@@ -36,9 +37,29 @@ def exchange(path, fingerprint, *, release):
     return False
 
 
+def finish_routed_validator(event):
+    marker = str(event.get("task_name", ""))
+    if not marker.startswith("factory-validation/"):
+        return
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from product_route import scope, state_path
+    from factory_sessions import VALIDATION_MARKER, finish_validation, stop_outcome
+    if not VALIDATION_MARKER.fullmatch(marker) or not state_path().is_file() or stop_outcome(event) is None:
+        return
+    parent = event.get("session_id")
+    if not isinstance(parent, str) or not parent:
+        raise ValueError("Factory omitted the validator session ID")
+    fingerprint = finish_validation(state_path().with_name("factory-session-origins.sqlite3"),
+                                    scope(event.get("cwd")), parent, marker)
+    if fingerprint:
+        exchange(slot_path(parent), fingerprint, release=True)
+
+
 def handle(event):
     tool = event.get("tool_input")
     hook = event.get("hook_event_name")
+    if hook == "SubagentStop":
+        return finish_routed_validator(event)
     if (hook not in {"PreToolUse", "PostToolUse"} or event.get("tool_name") != "Task"
             or not isinstance(tool, dict) or tool.get("subagent_type") not in VALIDATORS):
         return
@@ -51,6 +72,15 @@ def handle(event):
     # PostToolUse means the admitted call returned. Cancellation does not
     # release by time alone, and a native validator retry gets a new session.
     if hook == "PostToolUse":
+        description = str(tool.get("description", ""))
+        if description.startswith("factory-validation/"):
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+            from product_route import scope, state_path
+            if state_path().is_file():
+                from routing import open_store
+                if open_store().selection(scope(event.get("cwd"))):
+                    # Acknowledgement can precede the matched child's stop report.
+                    return
         exchange(path, fingerprint, release=True)
         return
     # Factory gathers pre-hooks for the whole batch. Waiting here would
@@ -73,7 +103,7 @@ def main():
         if not isinstance(event, dict):
             raise ValueError("invalid Factory hook input")
         output = handle(event)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, sqlite3.Error) as error:
         print(f"Factory validation task blocked: {error}", file=sys.stderr)
         return 2
     print(json.dumps(output or {}))

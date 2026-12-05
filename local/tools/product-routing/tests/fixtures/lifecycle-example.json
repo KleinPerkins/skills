@@ -1,0 +1,56 @@
+{
+  "evidence_kind": "fixture-only; no provider, user interface, merge or release exercised",
+  "requirement": "the product manager asks for a theme preference that survives restart and remains keyboard accessible.",
+  "human_decisions": [
+    "the product manager owns priority",
+    "the product manager approves material product tradeoffs",
+    "the product manager owns acceptance intent"
+  ],
+  "steps": [
+    {
+      "role": "orchestration@1",
+      "evidence": "Approved scope and proportionate role assignments",
+      "handoff": "requirements-acceptance@1"
+    },
+    {
+      "role": "requirements-acceptance@1",
+      "evidence": "Restart, keyboard and write-failure acceptance examples",
+      "handoff": "product-design@1"
+    },
+    {
+      "role": "product-design@1",
+      "evidence": "Control states and required actual-render check identified",
+      "handoff": "investigation-architecture@1"
+    },
+    {
+      "role": "investigation-architecture@1",
+      "evidence": "Atomic-write and recovery contract",
+      "handoff": "implementation@1"
+    },
+    {
+      "role": "implementation@1",
+      "evidence": "Exact candidate and behavior checks",
+      "handoff": "technical-review@1"
+    },
+    {
+      "role": "technical-review@1",
+      "evidence": "Fresh reviewer, exact revision and reproduced checks",
+      "handoff": "user-facing-acceptance@1"
+    },
+    {
+      "role": "user-facing-acceptance@1",
+      "evidence": "Observed restart and keyboard journey; the product manager resolves ambiguous intent",
+      "handoff": "release-delivery@1"
+    },
+    {
+      "role": "release-delivery@1",
+      "evidence": "Repository-owned merge and separately authorized installation/release evidence",
+      "handoff": "maintenance-feedback@1"
+    },
+    {
+      "role": "maintenance-feedback@1",
+      "evidence": "Versioned product-use and defect packet for the product manager's prioritization",
+      "handoff": "orchestration@1"
+    }
+  ]
+}
