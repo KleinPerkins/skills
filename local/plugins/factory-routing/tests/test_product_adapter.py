@@ -185,7 +185,7 @@ class AdapterTests(unittest.TestCase):
         del header["callingSessionId"]
         del header["callingToolUseId"]
         write()
-        with self.assertRaisesRegex(ValueError, "disagrees"):
+        with self.assertRaisesRegex(ValueError, "changed after registration|disagrees"):
             adapter.child_tool_guard(dict(event, tool_name="Skill"))
         with self.assertRaisesRegex(ValueError, "conflicting native session origin"):
             adapter.remember_origin(dict(hook_event_name="UserPromptSubmit", cwd=str(self.project), session_id=sid))
@@ -242,7 +242,12 @@ class AdapterTests(unittest.TestCase):
         replacement = path.with_suffix(".replacement")
         replacement.write_bytes(path.read_bytes())
         replacement.replace(path)
-        with self.assertRaisesRegex(ValueError, "changed after session registration"):
+        self.assertEqual(adapter.child_tool_guard(event), {})
+        changed = json.loads(path.read_bytes())
+        changed["callingToolUseId"] = "different-native-task"
+        replacement.write_text(json.dumps(changed) + "\n")
+        replacement.replace(path)
+        with self.assertRaisesRegex(ValueError, "changed after registration"):
             adapter.child_tool_guard(event)
 
     def test_factory_runtime_uses_the_signed_application_for_inventory(self):

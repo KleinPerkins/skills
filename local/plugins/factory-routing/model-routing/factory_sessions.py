@@ -72,21 +72,26 @@ def native_file(path):
     return stream
 
 
-def pin_transcript(db, scope, sid, stream):
-    info = os.fstat(stream.fileno())
-    db.execute("CREATE TABLE IF NOT EXISTS identities (scope TEXT, sid TEXT, device INTEGER, inode INTEGER, PRIMARY KEY (scope,sid))")
-    identity = (info.st_dev, info.st_ino)
-    db.execute("INSERT OR IGNORE INTO identities VALUES (?,?,?,?)", (scope, sid, *identity))
-    saved = db.execute("SELECT device,inode FROM identities WHERE scope=? AND sid=?", (scope, sid)).fetchone()
-    if saved != identity:
-        raise ValueError("native transcript changed after session registration")
+def read_pinned_header(db, scope, sid, stream):
+    header = json.loads(stream.readline(64 * 1024))
+    if header.get("type") != "session_start" or header.get("id") != sid:
+        raise ValueError("native session identity differs from its header")
+    # Factory rewrites an active transcript via atomic replacement. Its
+    # session identity outlives the inode and a user-editable display title.
+    keys = ("id", "cwd", "callingSessionId", "callingToolUseId", "owner", "organizationId", "hostId")
+    digest = hashlib.sha256(json.dumps([header.get(key) for key in keys], sort_keys=True).encode()).hexdigest()
+    db.execute("CREATE TABLE IF NOT EXISTS session_headers (scope TEXT, sid TEXT, digest TEXT, PRIMARY KEY (scope,sid))")
+    db.execute("INSERT OR IGNORE INTO session_headers VALUES (?,?,?)", (scope, sid, digest))
+    saved = db.execute("SELECT digest FROM session_headers WHERE scope=? AND sid=?", (scope, sid)).fetchone()
+    if saved[0] != digest:
+        raise ValueError("native session identity changed after registration")
+    return header
 
 
 def session_header(database, scope, sid, path):
     private_database(database)
     with native_file(path) as stream, closing(sqlite3.connect(database, timeout=5)) as db, db:
-        pin_transcript(db, scope, sid, stream)
-        return json.loads(stream.readline(64 * 1024))
+        return read_pinned_header(db, scope, sid, stream)
 
 
 def origin(path, scope, sid, *, learn=False, parent=None, transcript=None):
@@ -108,7 +113,7 @@ def origin(path, scope, sid, *, learn=False, parent=None, transcript=None):
             native = native_path(sid, transcript)
             if native.exists():
                 with native_file(native) as stream:
-                    pin_transcript(db, scope, sid, stream)
+                    read_pinned_header(db, scope, sid, stream)
         if learn and parent:
             child = str(native_path(sid, transcript))
             db.execute("CREATE TABLE IF NOT EXISTS transcripts (scope TEXT, sid TEXT, path TEXT, PRIMARY KEY (scope,sid))")
