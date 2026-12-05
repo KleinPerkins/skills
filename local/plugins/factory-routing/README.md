@@ -56,8 +56,14 @@ it can recover through Factory's normal validator retry.
    session with **Use Codex-first cloud routing for this session.** followed by
    the assignment. This opts in the selected session. Ordinary follow-up
    assignments in that session use the same routing. Factory's
-   [SessionEnd hook](https://docs.factory.com/harness/hooks) clears the choice,
-   with a 12-hour expiry for sessions that end without cleanup.
+   [session lifecycle hooks](https://docs.factory.com/harness/hooks) clear the
+   choice on close or resume. A 12-hour expiry covers abnormal shutdowns.
+   Verify the native choices in the
+   [Mission model controls](https://docs.factory.com/missions/running-app) or
+   [Workstream model controls](https://docs.factory.com/workstreams/settings).
+   Factory's hook payload includes the session identity but omits these
+   per-actor settings. The hook checks the personal gateway entry and rejects
+   project-level model overrides.
 
 Every model request starts on OpenAI Codex. The loopback gateway automatically
 tries DeepSeek V4.1 Flash after an eligible provider error, even when the

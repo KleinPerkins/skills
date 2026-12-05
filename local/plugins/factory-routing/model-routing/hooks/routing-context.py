@@ -102,6 +102,10 @@ CLOUD_EXCLUSION = re.compile(
 )
 CLOUD_ACTIVATION = "Use Codex-first cloud routing for this session."
 CLOUD_OPT_IN_SECONDS = 12 * 60 * 60
+PROJECT_MODEL_SETTINGS = {
+    "model", "modelProviders", "modelFallbacks", "customModels", "subagentModelSettings",
+    "missionModelSettings", "missionOrchestratorModel", "compactionModel",
+}
 
 
 def read_json(path):
@@ -148,8 +152,13 @@ def cloud_context(user_dir, project):
     names = ("settings.json", "settings.local.json")
     personal_settings = [factory_settings(user_dir / name) for name in names]
     project_settings = [factory_settings(project / ".factory" / name) for name in names]
-    if any(row.get("id") == model_id for row in configured_models(project_settings)):
-        raise ValueError(f"Use the personal Factory registration for {model_id}")
+    for settings in project_settings:
+        native_defaults = settings.get("sessionDefaultSettings", {})
+        if any(settings.get(key) for key in PROJECT_MODEL_SETTINGS) or (
+            isinstance(native_defaults, dict)
+            and any(native_defaults.get(key) for key in ("model", "specModeModel"))
+        ):
+            raise ValueError("Remove project-level model overrides before starting the selected cloud profile")
     rows = [row for row in configured_models(personal_settings) if row.get("id") == model_id]
     if (len(rows) != 1 or any(rows[0].get(key) != value for key, value in model.items())
             or rows[0].get("apiKeyHelper") != helper or rows[0].get("apiKey")
@@ -161,8 +170,10 @@ def cloud_context(user_dir, project):
     roles = "\n".join(f"- {droid}" for droid in profile["roles"])
     return (
         "Routing profile: codex-deepseek. Carry this profile and the gateway model "
-        "into each Mission feature, native validator, and Workstream agent. Select it "
-        "for every native actor before dispatch. For each request the gateway tries "
+        "into each Mission feature, native validator, and Workstream agent. Native actor models "
+        "are configured in Factory's own Mission or Workstream controls. Confirm that every "
+        "native actor has the gateway selected before dispatch. If any selection is unknown "
+        "or different, stop and surface the specific configuration gap. For each request the gateway tries "
         "OpenAI Codex first, then DeepSeek on an eligible provider failure. "
         "Keep the gateway model through recovery. If both providers fail, report the "
         "blocker and preserve any partial work. Use no other model or provider.\n"
@@ -230,12 +241,12 @@ def require_cloud_choice(event, user_dir, project):
 
 def clear_cloud_choice(event, user_dir):
     cwd = event.get("cwd")
-    if not isinstance(cwd, str) or not Path(cwd).is_absolute():
+    directory = user_dir / "routing-session-opt-ins"
+    if not isinstance(cwd, str) or not Path(cwd).is_absolute() or not directory.exists():
         return
+    check_private_directory(directory)
     record = cloud_record(event, user_dir, Path(cwd).resolve())
-    if record.parent.exists():
-        check_private_directory(record.parent)
-        record.unlink(missing_ok=True)
+    record.unlink(missing_ok=True)
 
 
 def requested_work(prompt):
@@ -269,13 +280,18 @@ def main():
         event = None
     output = {}
     user_dir = Path.home() / ".factory"
-    if isinstance(event, dict) and event.get("hook_event_name") == "SessionEnd":
+    hook = event.get("hook_event_name") if isinstance(event, dict) else None
+    if hook == "SessionEnd" or (hook == "SessionStart" and event.get("source") in ("startup", "resume", "clear")):
         try:
-            clear_cloud_choice(event, user_dir)
-        except (ValueError, OSError):
-            pass  # A missing teardown write still leaves a time-bounded opt-in.
-    elif isinstance(event, dict) and event.get("hook_event_name") == "UserPromptSubmit" \
-            and requested_work(work_prompt(event.get("prompt"))):
+            if hook == "SessionEnd" or selected_profile(event.get("cwd"), user_dir) == "codex-deepseek":
+                clear_cloud_choice(event, user_dir)
+        except (ValueError, OSError) as err:
+            message = f"Factory cloud opt-in cleanup failed: {err}"
+            if hook == "SessionStart" and (user_dir / "routing-session-opt-ins").exists():
+                output = {"continue": False, "stopReason": message}
+            else:
+                print(message, file=sys.stderr)
+    elif hook == "UserPromptSubmit" and requested_work(work_prompt(event.get("prompt"))):
         try:
             context = context_for(event, user_dir)
         except (ValueError, OSError) as error:

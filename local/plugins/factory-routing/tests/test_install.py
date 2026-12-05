@@ -48,13 +48,14 @@ class RoutingTests(unittest.TestCase):
         self.assertFalse(any("routing-cloud-code" in name for name in routing.payload(ROOT, {})))
 
     def run_hook(self, prompt, event="UserPromptSubmit", *, home=None, cwd=None, session="fixture-session",
-                 transcript="fixture.jsonl"):
+                 transcript="fixture.jsonl", source=None):
         hook = ROOT / "model-routing/hooks/routing-context.py"
         home = home or Path(self.enterContext(TemporaryDirectory()))
         return json.loads(subprocess.check_output(
             [sys.executable, "-I", "-B", hook],
             input=json.dumps({"hook_event_name": event, "prompt": prompt, "cwd": str(cwd or home),
-                              "session_id": session, "transcript_path": str(home / transcript)}).encode(),
+                              "session_id": session, "transcript_path": str(home / transcript),
+                              "source": source}).encode(),
             env={**os.environ, "HOME": str(home)}, timeout=5,
         ))
 
@@ -108,6 +109,9 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(self.run_hook(None, "SessionEnd", home=home, cwd=work), {})
         self.assertEqual(self.run_hook("Implement another helper.", home=home, cwd=work)["decision"], "block")
         self.assertIn("hookSpecificOutput", self.run_hook(activation, home=home, cwd=work))
+        self.assertEqual(self.run_hook(None, "SessionStart", home=home, cwd=work, source="resume"), {})
+        self.assertEqual(self.run_hook("Implement another helper.", home=home, cwd=work)["decision"], "block")
+        self.assertIn("hookSpecificOutput", self.run_hook(activation, home=home, cwd=work))
         marker, = (home / ".factory/routing-session-opt-ins").iterdir()
         earlier = time.time() - 13 * 60 * 60
         os.utime(marker, (earlier, earlier))
@@ -134,7 +138,10 @@ class RoutingTests(unittest.TestCase):
         project_settings.write_text(json.dumps({"customModels": [entry]}))
         output = self.run_hook("/route-work Implement a tiny helper.", home=home, cwd=work)
         self.assertEqual(output["decision"], "block")
-        self.assertIn("Use the personal Factory registration", output["reason"])
+        self.assertIn("Remove project-level model overrides", output["reason"])
+        project_settings.write_text(json.dumps({"missionOrchestratorModel": "factory-managed-model"}))
+        output = self.run_hook("Implement a tiny helper.", home=home, cwd=work)
+        self.assertEqual(output["decision"], "block")
 
     def test_cloud_profile_rejects_a_third_provider(self):
         home, work, settings, profile = self.cloud_fixture()
