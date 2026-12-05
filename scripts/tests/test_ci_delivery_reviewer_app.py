@@ -303,6 +303,33 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaises(gate.Rejected):gate.deliver(read,write,1,{'enabled':True},'hash',NOW,gate.APP_SLUG,'123')
             self.assertIs(snapshots.call_args.kwargs['require_successor_only'],True)
             writes.assert_not_called()
+    def test_signed_admission_never_reads_pr_comments(self):
+        repo, rules, sets = APIAndControlsTests().controls()
+        pr = self.live_pr()
+        pr['user'] = {'id': gate.OWNER_ID, 'type': 'User'}
+        read = gate.API('fake')
+        responses = {
+            'pulls/1': pr,
+            'git/ref/heads/main': {'object': {'sha': 'b' * 40}},
+            'rules/branches/main': rules,
+            'rulesets/1': sets[0],
+            'git/ref/pull/1/merge': {'object': {'sha': 'c' * 40}},
+            'git/commits/' + 'c' * 40: {'parents': [{'sha': 'b' * 40}, {'sha': 'a' * 40}]},
+        }
+        prefix = '/repos/' + gate.REPOSITORY + '/'
+        policy = {'portable_review': 'v2',
+                  'portable_review_signers': {'fixture': 'ssh-ed25519 ' + 'A' * 68}}
+        with patch.object(read, 'request', side_effect=lambda path: responses[path.removeprefix(prefix)]), \
+             patch.object(read, 'pages', return_value=[{'id': 1}]) as pages, \
+             patch.object(gate, 'repository_snapshot', return_value=repo), \
+             patch.object(gate, 'git_tuple', return_value=('d' * 40, 'e' * 64)), \
+             patch.object(gate.contract, 'verify_review_ref_guard'), \
+             patch.object(gate.contract, 'signed_records', return_value=[]) as signed, \
+             self.assertRaises(gate.contract.Invalid):
+            gate.snapshot(read, 1, policy, 'f' * 64, NOW)
+        signed.assert_called_once()
+        pages.assert_called_once_with(prefix + 'rulesets?includes_parents=true')
+
     def test_overlapping_pull_request_controls_reject(self):
         for count, methods in ((1, ['squash']), (2, ['squash']), (1, ['merge'])):
             repo, rules, sets = APIAndControlsTests().controls()

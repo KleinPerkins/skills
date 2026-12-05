@@ -15,7 +15,9 @@ or publish a protected review tag.
 Dev's common rubric governs review. A complete review with zero P0, P1, or P2
 findings permits the author to mark the pull request ready. The Reviewer App
 verifies the signed record, current revision, repository controls, and required
-CI before approval and native squash. Actionable P3 findings can be reconciled
+CI before approval and native squash. If a GitHub check blocks squash,
+repeat App admission when the block clears so the App checks the current
+signed review and exact CI again. Actionable P3 findings can be reconciled
 as issues by the protected, serialized follow-up workflow after activation.
 
 ## Activation evidence
