@@ -117,6 +117,15 @@ class AdapterTests(unittest.TestCase):
             self.select()
         self.assertIsNone(self.store.selection(self.scope))
 
+    def test_model_inventory_accepts_native_wrappers_and_rejects_extra_actions(self):
+        model = "custom:chatgpt/gpt-6.2-astra"
+        rows = ["Available tools for GPT-6.2 Astra · ChatGPT"]
+        rows += ["  • " + name + " - status: allowed" for name in ("Read", "LS", "Glob", "Grep", "Script", "WaitForScript")]
+        adapter.verify_linked("droid", model, ["read"], self.settings, lambda argv: "\n".join(rows))
+        rows.append("  • Execute - status: allowed")
+        with self.assertRaisesRegex(ValueError, "permissions"):
+            adapter.verify_linked("droid", model, ["read"], self.settings, lambda argv: "\n".join(rows))
+
     def test_native_applies_a_typed_role_setting_and_records_failure(self):
         c = self.catalog
         c["roles"]["task-assessment@1"]["settings"]["report_style"] = {

@@ -41,7 +41,9 @@ def verify_linked(droid, model, permissions, settings, run):
         raise ValueError("linked provider or model differs from the selected profile")
     allowed = {m[1] for line in listing
                if (m := re.fullmatch(r"\s*• ([^\s]+)(?: \(.+\))? - status: allowed", line))}
-    if required and allowed != required:
+    # Some linked models list their Script wrappers even with --only-tools.
+    # These delegate to the current toolset; neither grants another native action.
+    if required and allowed - {"Script", "WaitForScript"} != required:
         raise ValueError("linked model cannot apply the declared tool permissions")
 
 
