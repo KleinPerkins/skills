@@ -177,43 +177,67 @@ def read_pinned_header(db, scope, sid, stream):
     return header
 
 
+def regular_prompt_seen(db, scope, sid, *, record=False):
+    db.execute("CREATE TABLE IF NOT EXISTS regular_prompts (scope TEXT, sid TEXT, PRIMARY KEY (scope,sid))")
+    if record:
+        db.execute("INSERT OR IGNORE INTO regular_prompts VALUES (?,?)", (scope, sid))
+        return True
+    return db.execute("SELECT 1 FROM regular_prompts WHERE scope=? AND sid=?", (scope, sid)).fetchone() is not None
+
+
 def session_header(database, scope, sid, path):
     private_database(database)
     with native_file(path) as stream, closing(sqlite3.connect(database, timeout=5)) as db, db:
-        return read_pinned_header(db, scope, sid, stream)
+        header = read_pinned_header(db, scope, sid, stream)
+        if header.get("callingSessionId") and header.get("callingToolUseId") is None:
+            header["regular_prompt_seen"] = regular_prompt_seen(db, scope, sid)
+        return header
 
 
-def origin(path, scope, sid, *, learn=False, parent=None, transcript=None):
+def check_origin_header(scope, parent, header):
+    use_id = header.get("callingToolUseId")
+    cwd = Path(header.get("cwd") or "")
+    if (not cwd.is_absolute() or not cwd.is_dir() or scope != "factory:" + str(cwd.resolve(strict=True))
+            or header.get("callingSessionId") != parent
+            or (use_id is not None and (not parent or not isinstance(use_id, str) or not 0 < len(use_id) <= 256))):
+        raise ValueError("Factory origin disagrees with its local session header")
+
+
+def origin(path, scope, sid, *, learn=False, parent=None, transcript=None, user_prompt=False):
     if not isinstance(sid, str) or not re.fullmatch(r"[0-9a-f-]{36}", sid):
         raise ValueError("Factory session identifier is missing or invalid")
-    if parent is not None and (not isinstance(parent, str) or not re.fullmatch(r"[0-9a-f-]{36}", parent) or parent == sid):
-        raise ValueError("invalid parent in Factory session start")
     private_database(path)
     with closing(sqlite3.connect(path, timeout=5)) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS origins (scope TEXT, sid TEXT, parent TEXT, PRIMARY KEY (scope,sid))")
         if learn:
+            native = native_path(sid, transcript)
+            header = None
+            if native.exists():
+                with native_file(native) as stream:
+                    header = read_pinned_header(db, scope, sid, stream)
+                if user_prompt:
+                    if header.get("callingToolUseId") is not None:
+                        raise ValueError("Factory Task child cannot register a regular prompt")
+                    parent = header.get("callingSessionId")
+            if parent is not None and (not isinstance(parent, str) or not re.fullmatch(r"[0-9a-f-]{36}", parent) or parent == sid):
+                raise ValueError("invalid parent in Factory session start")
+            if header is not None:
+                check_origin_header(scope, parent, header)
             db.execute("INSERT OR IGNORE INTO origins VALUES (?,?,?)", (scope, sid, parent))
         row = db.execute("SELECT parent FROM origins WHERE scope=? AND sid=?", (scope, sid)).fetchone()
         if row is None:
             raise ValueError("Factory session origin is unknown; resume the session or submit an ordinary assignment")
         if learn and row[0] != parent:
             raise ValueError("conflicting native session origin")
-        if learn:
-            native = native_path(sid, transcript)
-            if parent:
-                child = str(native)
-                db.execute("CREATE TABLE IF NOT EXISTS transcripts (scope TEXT, sid TEXT, path TEXT, PRIMARY KEY (scope,sid))")
-                db.execute("INSERT OR IGNORE INTO transcripts VALUES (?,?,?)", (scope, sid, child))
-                saved = db.execute("SELECT path FROM transcripts WHERE scope=? AND sid=?", (scope, sid)).fetchone()
-                if saved[0] != child:
-                    raise ValueError("conflicting native child transcript")
-            if native.exists():
-                with native_file(native) as stream:
-                    header = read_pinned_header(db, scope, sid, stream)
-                if (scope != "factory:" + str(Path(header.get("cwd", "")).resolve(strict=True))
-                        or header.get("callingSessionId") != parent
-                        or bool(parent) != bool(header.get("callingToolUseId"))):
-                    raise ValueError("Factory origin disagrees with its local session header")
+        if learn and parent:
+            child = str(native)
+            db.execute("CREATE TABLE IF NOT EXISTS transcripts (scope TEXT, sid TEXT, path TEXT, PRIMARY KEY (scope,sid))")
+            db.execute("INSERT OR IGNORE INTO transcripts VALUES (?,?,?)", (scope, sid, child))
+            saved = db.execute("SELECT path FROM transcripts WHERE scope=? AND sid=?", (scope, sid)).fetchone()
+            if saved[0] != child:
+                raise ValueError("conflicting native child transcript")
+            if user_prompt:
+                regular_prompt_seen(db, scope, sid, record=True)
         return row[0]
 
 

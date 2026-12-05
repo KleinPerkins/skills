@@ -65,10 +65,10 @@ class AdapterTests(unittest.TestCase):
     def select(self, catalog=None, fleet="factory-baseline@1", router="product-balanced@1"):
         return adapter.select(self.store, self.project, catalog or self.catalog, fleet, router, None, self.root)
 
-    def record_task(self, tool):
+    def record_task(self, tool, path=None):
         use_id = str(uuid.uuid4())
         item = dict(type="tool_use", id=use_id, name="Task", input=tool)
-        with self.parent_path.open("a") as stream:
+        with (path or self.parent_path).open("a") as stream:
             stream.write(json.dumps(dict(type="message", message=dict(role="assistant", content=[item]))) + "\n")
         return use_id
 
@@ -84,13 +84,14 @@ class AdapterTests(unittest.TestCase):
             self.task_ids[result["hookSpecificOutput"]["updatedInput"]["description"]] = use_id
         return result
 
-    def native_child(self, marker, *, title=None, starts_early=False):
+    def native_child(self, marker, *, title=None, starts_early=False, parent_path=None):
         record = self.store.inspect(marker.split("/")[1])
         selected = record["selected"]
         sid = str(uuid.uuid4())
-        path = self.parent_path.with_name(sid + ".jsonl")
+        parent_path = parent_path or self.parent_path
+        path = parent_path.with_name(sid + ".jsonl")
         start_event = dict(hook_event_name="SessionStart", cwd=str(self.project), session_id=sid,
-                           calling_session_id=self.parent_id, transcript_path=str(path))
+                           calling_session_id=parent_path.stem, transcript_path=str(path))
         if starts_early:
             self.assertFalse(path.exists())
             adapter.remember_origin(start_event)
@@ -99,7 +100,7 @@ class AdapterTests(unittest.TestCase):
                 saved = db.execute("SELECT path FROM transcripts WHERE scope=? AND sid=?", (self.scope, sid)).fetchone()
             self.assertEqual(saved, (str(path),))
         path.write_text(json.dumps(dict(type="session_start", id=sid, cwd=str(self.project),
-                                       callingSessionId=self.parent_id, callingToolUseId=self.task_ids[marker],
+                                       callingSessionId=parent_path.stem, callingToolUseId=self.task_ids[marker],
                                        title=title or selected["target"] + ": " + marker)) + "\n")
         lock = "openai" if selected["provider"] == "linked-chatgpt" else "generic-chat-completion-api"
         path.with_suffix(".settings.json").write_text(json.dumps(dict(model=selected["model"], providerLock=lock)))
@@ -331,6 +332,64 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "origin disagrees"):
             self.start()
 
+    def test_regular_workstream_child_can_route_a_native_task(self):
+        self.select()
+        sid = str(uuid.uuid4())
+        path = self.parent_path.with_name(sid + ".jsonl")
+        path.write_text(json.dumps(dict(type="session_start", id=sid, cwd=str(self.project),
+                                       callingSessionId=self.parent_id)) + "\n")
+        event = dict(cwd=str(self.project), session_id=sid, transcript_path=str(path))
+        adapter.remember_origin(dict(event, hook_event_name="SessionStart", calling_session_id=self.parent_id))
+        regular_tool = dict(event, hook_event_name="PreToolUse", tool_name="Read")
+        with self.assertRaisesRegex(ValueError, "regular Factory prompt"):
+            adapter.child_tool_guard(regular_tool)
+        for _ in range(2):
+            self.assertEqual(adapter.remember_origin(dict(event, hook_event_name="UserPromptSubmit")), {})
+        self.assertEqual(adapter.child_tool_guard(regular_tool), {})
+
+        tool = dict(subagent_type="routing-classifier", description="classify", prompt="A bounded routine task.")
+        use_id = self.record_task(tool, path)
+        task_event = dict(event, hook_event_name="PreToolUse", tool_name="Task", tool_input=tool)
+        call = adapter.handle(task_event, self.root)["hookSpecificOutput"]["updatedInput"]
+        marker = call["description"]
+        self.task_ids[marker] = use_id
+        child = self.native_child(marker, parent_path=path)
+        child_event = dict(cwd=str(self.project), session_id=child.stem, transcript_path=str(child))
+        with self.assertRaisesRegex(ValueError, "Task child cannot register a regular prompt"):
+            adapter.remember_origin(dict(child_event, hook_event_name="UserPromptSubmit"))
+        blocked = adapter.child_tool_guard(dict(child_event, hook_event_name="PreToolUse", tool_name="Read"))
+        self.assertEqual(blocked["decision"], "block")
+        stop = dict(event, hook_event_name="SubagentStop", task_name=marker, task_result="Returned to Workstream")
+        self.assertEqual(adapter.handle(stop, self.root), {})
+        self.assertEqual(self.store.inspect(marker.split("/")[1])["status"], "finished")
+
+    def test_regular_mission_worker_can_start_before_its_transcript(self):
+        self.select()
+        sid = str(uuid.uuid4())
+        path = self.parent_path.with_name(sid + ".jsonl")
+        worker = dict(cwd=str(self.project), session_id=sid, transcript_path=str(path))
+        self.assertEqual(adapter.remember_origin(dict(worker, hook_event_name="SessionStart",
+                                                      calling_session_id=self.parent_id)), {})
+        header = dict(type="session_start", id=sid, cwd=str(self.project), callingSessionId=str(uuid.uuid4()))
+        path.write_text(json.dumps(header) + "\n")
+        prompt = dict(worker, hook_event_name="UserPromptSubmit")
+        with self.assertRaisesRegex(ValueError, "conflicting native session origin"):
+            adapter.remember_origin(prompt)
+        header["callingSessionId"] = self.parent_id
+        path.write_text(json.dumps(header) + "\n")
+        self.assertEqual(adapter.remember_origin(prompt), {})
+        self.assertEqual(adapter.child_tool_guard(dict(worker, hook_event_name="PreToolUse", tool_name="Read")), {})
+
+    def test_root_prompt_cannot_learn_an_orphan_task_call(self):
+        self.select()
+        header = json.loads(self.parent_path.read_bytes())
+        header["callingToolUseId"] = str(uuid.uuid4())
+        self.parent_path.write_text(json.dumps(header) + "\n")
+        event = dict(hook_event_name="UserPromptSubmit", cwd=str(self.project), session_id=self.parent_id,
+                     transcript_path=str(self.parent_path))
+        with self.assertRaisesRegex(ValueError, "Task child cannot register a regular prompt"):
+            adapter.remember_origin(event)
+
     def test_native_child_permission_ceiling_includes_ambient_tools(self):
         self.select()
         call = self.start()["hookSpecificOutput"]["updatedInput"]
@@ -359,8 +418,8 @@ class AdapterTests(unittest.TestCase):
         write()
         with self.assertRaisesRegex(ValueError, "changed after registration|disagrees"):
             adapter.child_tool_guard(dict(event, tool_name="Skill"))
-        with self.assertRaisesRegex(ValueError, "conflicting native session origin"):
-            adapter.remember_origin(dict(hook_event_name="UserPromptSubmit", cwd=str(self.project), session_id=sid))
+        with self.assertRaisesRegex(ValueError, "changed after registration"):
+            adapter.remember_origin(dict(event, hook_event_name="UserPromptSubmit"))
         self.assertEqual(adapter.child_tool_guard(dict(event, tool_name="Skill", session_id=self.parent_id,
                                                       transcript_path=str(self.parent_path))), {})
 

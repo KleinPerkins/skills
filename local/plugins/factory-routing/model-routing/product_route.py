@@ -19,8 +19,8 @@ sys.path.insert(0, str(ROOT))
 from factory_seed import CORE, PRODUCT_INTENTS, V1, baseline, default_selection, native_tools, product_droid
 from catalog import parse_json, resolve, validate, validate_pair
 from factory_models import LOCAL, host_models, native_runtime, native_script_call, verify_deepseek, verify_linked
-from factory_sessions import (PRODUCT_MARKER, check_validation, native_path, origin, record_dispatch,
-                              session_header, stop_outcome, task_use_id, validation_dispatch,
+from factory_sessions import (PRODUCT_MARKER, check_origin_header, check_validation, native_path, origin,
+                              record_dispatch, session_header, stop_outcome, task_use_id, validation_dispatch,
                               verify_child_model, verify_return)
 from routing import open_store, state_path
 
@@ -178,12 +178,13 @@ def remember_origin(event):
         return {}
     event_name = event.get("hook_event_name")
     parent = event.get("calling_session_id")
-    # Factory never sends UserPromptSubmit inside a Task child. SessionStart
-    # supplies the parent for a Task child, including a background launch.
-    if event_name == "UserPromptSubmit" or (event_name == "SessionStart" and parent):
+    # Both native child types can report a parent at startup. Factory sends
+    # UserPromptSubmit to regular Workstream agents and Mission workers, never to Task children.
+    user_prompt = event_name == "UserPromptSubmit"
+    if user_prompt or (event_name == "SessionStart" and parent):
         origin(state_path().with_name("factory-session-origins.sqlite3"), project_scope, event.get("session_id"),
-               learn=True, parent=parent if event_name == "SessionStart" else None,
-               transcript=event.get("transcript_path"))
+               learn=True, parent=parent if not user_prompt else None,
+               transcript=event.get("transcript_path"), user_prompt=user_prompt)
     return {}
 
 
@@ -202,11 +203,12 @@ def child_tool_guard(event):
     database = state_path().with_name("factory-session-origins.sqlite3")
     parent = origin(database, project_scope, sid)
     header = session_header(database, project_scope, sid, path)
-    if header.get("type") != "session_start" or header.get("id") != sid or scope(header.get("cwd")) != project_scope:
-        raise ValueError("native session identity differs from its header")
-    if parent != header.get("callingSessionId") or (bool(parent) != bool(header.get("callingToolUseId"))):
-        raise ValueError("Factory session header disagrees with its registered native origin")
+    check_origin_header(project_scope, parent, header)
     if not parent:
+        return {}
+    if header.get("callingToolUseId") is None:
+        if not header.get("regular_prompt_seen"):
+            raise ValueError("expected a regular Factory prompt before admitting tools")
         return {}
     parent_key = session_key({"session_id": parent})
     target, marker = header["dispatch"]
