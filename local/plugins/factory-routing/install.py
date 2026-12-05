@@ -76,6 +76,7 @@ def payload(source, models):
     marketplace_manifest(source)
     files = {".factory-plugin/marketplace.json": (source / ".factory-plugin/marketplace.json").read_bytes()}
     plugin = source / "model-routing"
+    profile = read_json(plugin / "codex-deepseek.json")
     for path in sorted(plugin.rglob("*")):
         if path.is_symlink():
             raise ValueError("routing package contains an unexpected symlink")
@@ -88,7 +89,6 @@ def payload(source, models):
                     raise ValueError("routing package model template is invalid")
                 raw = raw.replace(marker, models[path.stem].encode())
             files[name] = raw
-    profile = read_json(plugin / "codex-deepseek.json")
     for name, template in profile["roles"].items():
         original = (plugin / "droids" / f"{template}.md").read_text()
         _, frontmatter, instructions = original.split("---", 2)
