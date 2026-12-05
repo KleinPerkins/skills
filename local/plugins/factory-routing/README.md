@@ -59,6 +59,7 @@ An independently presented scripting or background-wait tool is refused. Native
 tool-mode compatibility must be qualified on the installed Factory version.
 Factory's root prompt and child start events establish the session's origin in private adapter state.
 Each native call must match that record, its session header and, for a routed child, the parent's assignment.
+The adapter checks the child's recorded model and provider before allowing a tool and again before accepting its returned result. This also covers children that only return text.
 An unrecognized session must resume or receive an ordinary root prompt before its tools can run.
 The parent orchestrator keeps its own tools. [Factory subagents](https://docs.factory.com/harness/subagents)
 and [Factory hooks](https://docs.factory.com/harness/hooks) describe the two native interfaces.

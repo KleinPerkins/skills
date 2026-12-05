@@ -60,7 +60,23 @@ class AdapterTests(unittest.TestCase):
                                "cwd": str(self.project), "tool_input": {"subagent_type": target,
                                "description": "brief", "prompt": "A generic bounded task with clear checks."}}, self.root)
 
+    def native_child(self, marker):
+        record = self.store.inspect(marker.split("/")[1])
+        selected = record["selected"]
+        sid = str(uuid.uuid4())
+        path = self.parent_path.with_name(sid + ".jsonl")
+        path.write_text(json.dumps(dict(type="session_start", id=sid, cwd=str(self.project),
+                                       callingSessionId=self.parent_id, callingToolUseId="native-task",
+                                       title=selected["target"] + ": " + marker)) + "\n")
+        lock = "openai" if selected["provider"] == "linked-chatgpt" else "generic-chat-completion-api"
+        path.with_suffix(".settings.json").write_text(json.dumps(dict(model=selected["model"], providerLock=lock)))
+        adapter.remember_origin(dict(hook_event_name="SessionStart", cwd=str(self.project), session_id=sid,
+                                     calling_session_id=self.parent_id, transcript_path=str(path)))
+        return path
+
     def stop(self, marker, **fields):
+        if not fields and self.store.inspect(marker.split("/")[1])["status"] == "running":
+            self.native_child(marker)
         return adapter.handle(dict(hook_event_name="SubagentStop", session_id=self.parent_id, cwd=str(self.project),
                                    task_name=marker, task_result="Returned evidence", **fields), self.root)
 
@@ -78,6 +94,13 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(adapter.baseline(ROOT), adapter.baseline(ROOT / "model-routing"))
         with self.assertRaisesRegex(ValueError, "select from the installed Factory plugin"):
             adapter.select(self.store, self.project, self.catalog, None, None, None, ROOT / "model-routing")
+        self.assertIsNone(self.store.selection(self.scope))
+        released = self.root / "product-routing/definitions/roles.json"
+        changed = json.loads(released.read_bytes())
+        changed["task-assessment@1"]["decisions"] = "Different installed charter."
+        released.write_text(json.dumps(changed))
+        with self.assertRaisesRegex(ValueError, "role charter differs"):
+            self.select()
         self.assertIsNone(self.store.selection(self.scope))
 
     def test_migrates_rendered_v1_and_tracks_a_real_terminal_event_shape(self):
@@ -150,7 +173,8 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "origin is unknown"):
             adapter.child_tool_guard(dict(event, tool_name="Read"))
         adapter.remember_origin(dict(hook_event_name="SessionStart", cwd=str(self.project), session_id=sid,
-                                     calling_session_id=self.parent_id))
+                                     calling_session_id=self.parent_id, transcript_path=str(path)))
+        path.with_suffix(".settings.json").write_text(json.dumps(dict(model="custom:chatgpt/gpt-6-luna", providerLock="openai")))
         for tool in ("TodoWrite", "Skill", "Read", "Execute", "Task", "Script", "WaitForScript", "unknown"):
             self.assertEqual(adapter.child_tool_guard(dict(event, tool_name=tool))["decision"], "block")
         header["title"] = "unidentified"
@@ -166,6 +190,25 @@ class AdapterTests(unittest.TestCase):
             adapter.remember_origin(dict(hook_event_name="UserPromptSubmit", cwd=str(self.project), session_id=sid))
         self.assertEqual(adapter.child_tool_guard(dict(event, tool_name="Skill", session_id=self.parent_id,
                                                       transcript_path=str(self.parent_path))), {})
+
+    def test_actual_child_model_and_provider_are_checked_before_tools_and_return(self):
+        self.select()
+        marker = self.start()["hookSpecificOutput"]["updatedInput"]["description"]
+        path = self.native_child(marker)
+        settings = path.with_suffix(".settings.json")
+        saved = json.loads(settings.read_bytes())
+        event = dict(hook_event_name="PreToolUse", session_id=path.stem, transcript_path=str(path),
+                     cwd=str(self.project), tool_name="Read")
+        for change in ({"model": "different"}, {"providerLock": "different"}):
+            settings.write_text(json.dumps(dict(saved, **change)))
+            with self.assertRaisesRegex(ValueError, "model or provider"):
+                adapter.child_tool_guard(event)
+            with self.assertRaisesRegex(ValueError, "model or provider"):
+                self.stop(marker, task_error=None)
+            self.assertEqual(self.store.inspect(marker.split("/")[1])["status"], "running")
+        settings.write_text(json.dumps(saved))
+        self.stop(marker, task_error=None)
+        self.assertFalse(self.store.active(self.scope))
 
     def test_native_applies_a_typed_role_setting_and_records_failure(self):
         c = self.catalog

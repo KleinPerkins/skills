@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 from factory_seed import CORE, PRODUCT_INTENTS, TOOLS, V1, baseline, default_selection, product_droid
 from catalog import read_json, resolve, validate, validate_pair
 from factory_models import LOCAL, host_models, verify_linked
-from factory_sessions import origin
+from factory_sessions import native_path, origin, verify_child_model, verify_return
 from routing import open_store, state_path
 
 
@@ -38,7 +38,7 @@ def verify_bindings(catalog, members, plugin_root, project):
     """Qualify the exact rendered targets this adapter is able to apply."""
     if not (plugin_root / "product-routing" / "runtime" / "routing.py").is_file():
         raise ValueError("select from the installed Factory plugin after the reviewed bootstrap; source supports migrate-v1 and offline catalog validation")
-    known = baseline(plugin_root, CORE / "definitions")
+    known = baseline(plugin_root, plugin_root / "product-routing/definitions")
     profiles = [resolve(catalog, member) for member in sorted(set(members))]
     droid = shutil.which("droid") or "/Applications/Factory.app/Contents/Resources/bin/droid"
     local_targets = {p["deployment"].split("@")[0] for p in profiles if p["provider"] == "lm-studio"}
@@ -80,10 +80,13 @@ def verify_bindings(catalog, members, plugin_root, project):
 
 def select(store, project, catalog, fleet, router, expected, root=ROOT):
     name = scope(project)
+    definitions = root / "product-routing/definitions"
+    if not definitions.is_dir():
+        raise ValueError("select from the installed Factory plugin after the reviewed bootstrap")
     current = store.selection(name)
     if catalog is None:
-        catalog = current["definitions"] if current else baseline(root, CORE / "definitions")
-    initial = default_selection(CORE / "definitions")
+        catalog = current["definitions"] if current else baseline(root, definitions)
+    initial = default_selection(definitions)
     fleet = fleet or (current or initial)["fleet"]
     router = router or (current or initial)["router"]
     validate_pair(catalog, fleet, router)
@@ -150,8 +153,9 @@ def remember_origin(event):
     # Factory never sends UserPromptSubmit inside a Task child. SessionStart
     # supplies the parent for a Task child, including a background launch.
     if event_name == "UserPromptSubmit" or (event_name == "SessionStart" and parent):
-        origin(state_path().with_name("factory-session-origins.sqlite3"), project_scope,
-               event.get("session_id"), learn=True, parent=parent if event_name == "SessionStart" else None)
+        origin(state_path().with_name("factory-session-origins.sqlite3"), project_scope, event.get("session_id"),
+               learn=True, parent=parent if event_name == "SessionStart" else None,
+               transcript=event.get("transcript_path"))
     return {}
 
 
@@ -166,11 +170,7 @@ def child_tool_guard(event):
     # Factory supplies the transcript path. Only its bounded session_start
     # record is needed; never read prompts, messages or tool results.
     sid = event.get("session_id", "")
-    path = Path(event.get("transcript_path", ""))
-    sessions = (Path.home() / ".factory/sessions").resolve(strict=True)
-    if (not re.fullmatch(r"[0-9a-f-]{36}", sid) or path.name != sid + ".jsonl"
-            or path.is_symlink() or not path.is_absolute() or not path.resolve(strict=True).is_relative_to(sessions)):
-        raise ValueError("unable to verify native session for tool access")
+    path = native_path(sid, event.get("transcript_path"))
     with path.open("rb") as stream:
         header = json.loads(stream.readline(64 * 1024))
     if header.get("type") != "session_start" or header.get("id") != sid or scope(header.get("cwd")) != project_scope:
@@ -193,6 +193,7 @@ def child_tool_guard(event):
             or record["attempt"] != int(match[2]) or record["status"] != "running"
             or record["selected"]["target"] != target.lower()):
         raise ValueError("native child differs from its active assignment")
+    verify_child_model(path, record["selected"])
     allowed = {tool for action in record["selected"]["permissions"] for tool in TOOLS[action]}
     # Factory submits native calls made inside Script to PreToolUse as well.
     # No generic scripting or background-job tool is a declared role action.
@@ -210,7 +211,7 @@ def prepare(store, event, tool, selection, project, root):
     prompt = tool.get("prompt")
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("native Task requires a packet")
-    known = baseline(root, CORE / "definitions")
+    known = baseline(root, root / "product-routing/definitions")
     native = resolve(known, target + "@1")
     intent = PRODUCT_INTENTS[target] if target in PRODUCT_INTENTS else V1[target][1]
     if target == "routing-local-flint":
@@ -271,6 +272,9 @@ def handle(event, root=ROOT):
             if event.get("task_error") or not event.get("task_result"):
                 store.abandon(marker[1], int(marker[2]))
             else:
+                if record["status"] == "running":
+                    verify_return(state_path().with_name("factory-session-origins.sqlite3"),
+                                  record["scope"], event["session_id"], event["task_name"], record["selected"])
                 store.finish(marker[1], int(marker[2]))
         return {}
     if hook != "PreToolUse" or event.get("tool_name") != "Task":
