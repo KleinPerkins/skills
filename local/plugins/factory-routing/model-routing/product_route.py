@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from factory_seed import CORE, PRODUCT_INTENTS, V1, baseline, default_selection, product_droid
 from catalog import read_json, resolve, validate, validate_pair
-from factory_models import LOCAL, host_models
+from factory_models import LOCAL, host_models, verify_linked
 from routing import open_store, state_path
 
 
@@ -65,12 +65,11 @@ def verify_bindings(catalog, members, plugin_root, project):
         if expected["provider"] == "lm-studio":
             if aliases.get(profile["deployment"].split("@")[0]) != profile["model"]:
                 raise ValueError(f"local model is unavailable for {target}")
-        elif profile["model"] not in linked:
-            listing = cli_output([droid, "exec", "--model", profile["model"], "--list-tools"])
-            title = listing.splitlines()[0] if listing else ""
-            if not title.startswith("Available tools for ") or "ChatGPT" not in title:
-                raise ValueError(f"linked account model is unavailable for {target}")
-            linked.add(profile["model"])
+        else:
+            binding = (profile["model"], tuple(sorted(profile["permissions"])))
+            if binding not in linked:
+                verify_linked(droid, *binding, Path.home() / ".factory/settings.json", cli_output)
+                linked.add(binding)
         # A workspace or personal droid may shadow a packaged native target.
         for parent in (project, *project.parents, Path.home()):
             shadow = parent / ".factory/droids" / (target + ".md")

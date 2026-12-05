@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import stat
 import uuid
 
 from catalog import choose_slot, resolve, validate, validate_pair
@@ -43,8 +44,10 @@ class Store:
         try:
             fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
-            if Path(self.path).is_symlink() or not Path(self.path).is_file():
-                raise ValueError("store must be a regular file")
+            info = os.lstat(self.path)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                    or info.st_mode & 0o077 or info.st_nlink != 1):
+                raise ValueError("store must be a private, singly linked regular file owned by this user")
         else:
             os.close(fd)
         with self._transaction() as db:

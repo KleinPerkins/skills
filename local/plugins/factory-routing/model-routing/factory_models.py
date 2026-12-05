@@ -11,6 +11,39 @@ LOCAL = {
     "routing-local-flint": "LM Studio · flint",
 }
 
+LINKED = {
+    "custom:chatgpt/gpt-6-luna": "GPT-6 Luna · ChatGPT",
+    "custom:chatgpt/gpt-6.2-sol": "GPT-6.2 Sol · ChatGPT",
+    "custom:chatgpt/gpt-5.6-terra": "GPT-5.6 Terra · ChatGPT",
+    "custom:chatgpt/gpt-6.2-astra": "GPT-6.2 Astra · ChatGPT",
+}
+
+
+def verify_linked(droid, model, permissions, settings, run):
+    """Read Factory's model/tool inventory. Execution keeps the caller's native autonomy."""
+    label = LINKED.get(model)
+    if not label:
+        raise ValueError("unqualified linked deployment")
+    configured = json.loads(settings.read_bytes()).get("customModels", [])
+    if any(isinstance(row, dict) and (row.get("id") == model or row.get("displayName") == label
+           or row.get("model") in (model, model.removeprefix("custom:"))) for row in configured):
+        raise ValueError("custom model shadows the linked account binding")
+    # Linked models expose file editing as ApplyPatch. Native access during a
+    # real task can be narrower than this read-only capability inventory.
+    by_action = {"respond": (), "read": ("Read", "LS", "Glob", "Grep"),
+                 "edit": ("ApplyPatch",), "execute": ("Execute",)}
+    required = {tool for action in permissions for tool in by_action[action]}
+    argv = [droid, "exec", "--model", model, "--list-tools"]
+    if required:
+        argv += ["--auto", "high", "--only-tools", ",".join(sorted(required))]
+    listing = run(argv).splitlines()
+    if not listing or listing[0] != "Available tools for " + label:
+        raise ValueError("linked provider or model differs from the selected profile")
+    allowed = {m[1] for line in listing
+               if (m := re.fullmatch(r"\s*• ([^\s]+)(?: \(.+\))? - status: allowed", line))}
+    if required and allowed != required:
+        raise ValueError("linked model cannot apply the declared tool permissions")
+
 
 def configured_local_model(models, label):
     entries = [row for row in models if isinstance(row, dict) and row.get("displayName") == label]

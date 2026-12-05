@@ -4,6 +4,7 @@ import copy
 import json
 import sqlite3
 import multiprocessing
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -88,6 +89,15 @@ class StoreTests(unittest.TestCase):
         final = self.store.select("work", self.catalog, router="specific@1", expected_revision=2)
         self.assertEqual((final["fleet"], final["router"]), ("alternate@1", "specific@1"))
         self.assertEqual(self.store.inspect(old["assignment"])["selection"]["revision"], 1)
+
+    def test_existing_database_rejects_shared_file_and_hard_link(self):
+        self.path.chmod(0o644)
+        with self.assertRaisesRegex(ValueError, "private"):
+            Store(self.path)
+        self.path.chmod(0o600)
+        os.link(self.path, self.path.with_suffix(".link"))
+        with self.assertRaisesRegex(ValueError, "singly linked"):
+            Store(self.path)
 
     def test_invalid_pair_rolls_back_selection(self):
         before = self.store.selection("work")

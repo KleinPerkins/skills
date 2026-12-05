@@ -30,8 +30,17 @@ class AdapterTests(unittest.TestCase):
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(data)
         self.enterContext(patch.dict(os.environ, XDG_STATE_HOME=str(directory / "state")))
+        home = directory / "home"
+        (home / ".factory").mkdir(parents=True)
+        self.settings = home / ".factory/settings.json"
+        self.settings.write_text('{"customModels": []}')
+        self.enterContext(patch.object(Path, "home", return_value=home))
         self.enterContext(patch.object(adapter, "host_models", return_value=aliases))
-        self.enterContext(patch.object(adapter, "cli_output", return_value="Available tools for test · ChatGPT\n"))
+        def listing(argv):
+            label = installer.factory_models.LINKED[argv[argv.index("--model") + 1]]
+            tools = argv[-1].split(",") if "--only-tools" in argv else []
+            return "\n".join(["Available tools for " + label, *("  • " + t + " - status: allowed" for t in tools)])
+        self.enterContext(patch.object(adapter, "cli_output", side_effect=listing))
         self.store = adapter.open_store()
         self.catalog = adapter.baseline(self.root)
         self.scope = adapter.scope(self.project)
@@ -96,6 +105,17 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.select()
         self.assertEqual(self.store.selection(self.scope)["revision"], 1)
+
+    def test_wrong_linked_model_tools_or_local_shadow_refuse_admission(self):
+        model = "custom:chatgpt/gpt-6-luna"
+        for title, reason in (("GPT-6.2 Sol · ChatGPT", "model differs"), ("GPT-6 Luna · ChatGPT", "permissions")):
+            with self.assertRaisesRegex(ValueError, reason):
+                adapter.verify_linked("droid", model, ["read"], self.settings,
+                                      lambda argv: "Available tools for " + title)
+        self.settings.write_text('{"customModels":[{"id":"custom:chatgpt/gpt-6-luna"}]}')
+        with self.assertRaisesRegex(ValueError, "shadows"):
+            self.select()
+        self.assertIsNone(self.store.selection(self.scope))
 
     def test_native_applies_a_typed_role_setting_and_records_failure(self):
         c = self.catalog
