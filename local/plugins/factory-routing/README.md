@@ -21,10 +21,19 @@ it can recover through Factory's normal validator retry.
 
 ## OpenAI and DeepSeek profile
 
-1. Add the six [custom model definitions](model-routing/codex-deepseek.json) in
+1. Add the two [custom model definitions](model-routing/codex-deepseek.json) in
    Factory Settings → Custom Models. Use the objects under `models` and keep their
    IDs. Factory supports environment references and credential helpers. Supply
-   your own credentials with a Factory-supported method on this Mac.
+   your own credentials with a Factory-supported method on this Mac. Add this
+   entry to `modelFallbacks` in your personal Factory settings:
+
+   ```json
+   {
+     "modelFallbacks": {
+       "custom:routing-openai-codex": "custom:routing-deepseek-flash"
+     }
+   }
+   ```
 2. In `~/.factory/routing-profiles.json`, map each selected project directory's
    physical absolute path to `codex-deepseek`. Example for a disposable project:
 
@@ -38,21 +47,23 @@ it can recover through Factory's normal validator retry.
    Add a separate selection for a linked worktree if it has a different root.
    A directory with no selection uses the baseline. Change a selection between
    runs.
-3. Before launching a cloud assignment, set the native actors for that Mission
-   or Workstream. In a Mission select **OpenAI API · GPT-6.2 Sol** for Orchestrator
-   and Validator, and **OpenAI API · GPT-5.3-Codex** for Worker. In a Workstream
-   select **OpenAI API · GPT-6.2 Sol** for the orchestrator and agent. Factory's
-   prompt hook supplies specialist routing context. The native model selectors
-   control the actors that Factory starts outside the plugin.
+3. Before launching a cloud assignment, select **OpenAI API · GPT-5.3-Codex**
+   for the Mission orchestrator, worker, and validator or the Workstream
+   orchestrator and agent. Factory's prompt hook supplies specialist routing
+   context. The native model selectors control the actors Factory starts.
 
-The cloud profile uses OpenAI GPT-6 Luna for classification, DeepSeek V4.1 Flash
-for routine coding and tooling, GPT-5.3-Codex for difficult coding,
-GPT-6.1 Terra for visual design, and GPT-6.2 Astra for architecture and independent
-review. After selecting the profile, submit an ordinary assignment. The prompt
-hook checks the custom model IDs, provider types and direct endpoint bindings in
-personal settings before letting the assignment proceed. Verify the actual actor
-and specialist model IDs in a disposable Mission and Workstream before using the
-profile on project code.
+Every role starts with Codex. DeepSeek V4.1 Flash is the sole fallback. Factory's
+`modelFallbacks` setting handles model unavailability it recognizes. A delegated
+Task that returns a Codex provider error can be retried once using its paired
+DeepSeek droid after accounting for any partial work. If Factory stops a native
+actor on an unrecovered provider error, select **DeepSeek API · V4.1 Flash** for
+that actor and resume from the latest verified handoff.
+
+After selecting the profile, submit an ordinary assignment. The prompt hook
+checks the custom model IDs, provider types, direct endpoints, and fallback
+mapping before letting the assignment proceed. Validate actual actor and
+specialist models in a disposable Mission and Workstream, including a
+confirmed Codex provider failure and DeepSeek recovery.
 
 ## Installation
 

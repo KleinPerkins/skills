@@ -64,15 +64,21 @@ class RoutingTests(unittest.TestCase):
         config = routing.read_json(ROOT / "model-routing/codex-deepseek.json")
         return home, work, settings / "settings.json", config
 
+    def write_cloud_settings(self, settings, profile):
+        settings.write_text(json.dumps({"customModels": list(profile["models"].values()),
+                                        "modelFallbacks": profile["modelFallbacks"]}))
+
     def test_cloud_profile_is_scoped_to_the_selected_project(self):
         home, work, settings, profile = self.cloud_fixture()
-        settings.write_text(json.dumps({"customModels": list(profile["models"].values())}))
+        self.write_cloud_settings(settings, profile)
         event = self.run_hook("Implement a tiny helper.", home=home, cwd=work)
         context = event["hookSpecificOutput"]["additionalContext"]
         for name in profile["roles"]:
-            self.assertIn(name, context)
-        self.assertIn("mission-worker = custom:routing-openai-codex", context)
-        self.assertIn("mission-validator = custom:routing-openai-sol", context)
+            self.assertIn(f"{name} → {name}-fallback", context)
+        self.assertIn("orchestrator, workstream-agent, mission-worker, mission-validator", context)
+        self.assertIn("custom:routing-openai-codex first", context)
+        self.assertIn("custom:routing-deepseek-flash only for provider failure", context)
+        self.assertIn("confirmed Codex provider failure", context)
         baseline = self.run_hook("Implement a tiny helper.", home=home)
         baseline_context = baseline["hookSpecificOutput"]["additionalContext"]
         self.assertIn("explicit operator consent", baseline_context)
@@ -85,7 +91,7 @@ class RoutingTests(unittest.TestCase):
         home, work, settings, profile = self.cloud_fixture()
         self.assertEqual(self.run_hook("Implement a tiny helper.", home=home, cwd=work)["decision"], "block")
         profile["models"]["flash"]["baseUrl"] = "http://127.0.0.1:1234/v1"
-        settings.write_text(json.dumps({"customModels": list(profile["models"].values())}))
+        self.write_cloud_settings(settings, profile)
         output = self.run_hook("Implement a tiny helper.", home=home, cwd=work)
         self.assertEqual(output["decision"], "block")
         self.assertIn("custom:routing-deepseek-flash", output["reason"])
@@ -93,21 +99,36 @@ class RoutingTests(unittest.TestCase):
 
     def test_cloud_profile_rejects_a_project_model_override(self):
         home, work, settings, profile = self.cloud_fixture()
-        settings.write_text(json.dumps({"customModels": list(profile["models"].values())}))
+        self.write_cloud_settings(settings, profile)
         project_settings = work / ".factory" / "settings.json"
         project_settings.parent.mkdir()
-        project_settings.write_text(json.dumps({"customModels": [profile["models"]["sol"]]}))
+        project_settings.write_text(json.dumps({"customModels": [profile["models"]["codex"]]}))
         output = self.run_hook("/route-work Implement a tiny helper.", home=home, cwd=work)
         self.assertEqual(output["decision"], "block")
-        self.assertIn("Remove the project override for custom:routing-openai-sol", output["reason"])
+        self.assertIn("Remove the project override for custom:routing-openai-codex", output["reason"])
 
-    def test_payload_adds_named_cloud_droids(self):
+    def test_cloud_profile_requires_the_direct_fallback_without_a_third_model(self):
+        home, work, settings, profile = self.cloud_fixture()
+        primary = profile["models"]["codex"]["id"]
+        fallback = profile["models"]["flash"]["id"]
+        for mapping in ({}, {primary: "auto"}, {primary: fallback, fallback: "auto"}):
+            with self.subTest(mapping=mapping):
+                profile["modelFallbacks"] = mapping
+                self.write_cloud_settings(settings, profile)
+                output = self.run_hook("Implement a tiny helper.", home=home, cwd=work)
+                self.assertEqual(output["decision"], "block")
+                self.assertIn("fallback", output["reason"].lower())
+
+    def test_payload_pins_each_cloud_role_to_codex_with_a_separate_deepseek_retry(self):
         profile = routing.read_json(ROOT / "model-routing/codex-deepseek.json")
         package = routing.payload(ROOT, {})
-        for droid, (_, key) in profile["roles"].items():
+        for droid in profile["roles"]:
             raw = package[f"model-routing/droids/{droid}.md"].decode()
+            retry = package[f"model-routing/droids/{droid}-fallback.md"].decode()
             self.assertIn(f'name: "{droid}"', raw)
-            self.assertIn(f'model: "{profile["models"][key]["id"]}"', raw)
+            self.assertIn('model: "custom:routing-openai-codex"', raw)
+            self.assertIn(f'name: "{droid}-fallback"', retry)
+            self.assertIn('model: "custom:routing-deepseek-flash"', retry)
         classifier = package["model-routing/droids/routing-cloud-classifier.md"].decode()
         self.assertIn("`routing-cloud-simple-code`", classifier)
         self.assertNotIn("`routing-local-simple-code`", classifier)

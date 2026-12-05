@@ -116,22 +116,29 @@ def selected_profile(cwd, user_dir):
     return selections.get(str(Path(cwd).resolve()), "baseline")
 
 
-def configured_models(path):
+def factory_settings(path):
     try:
         settings = read_json(path)
     except FileNotFoundError:
-        return []
-    if not isinstance(settings, dict) or not isinstance(settings.get("customModels", []), list):
-        raise ValueError("Factory settings must contain a customModels list")
-    return [row for row in settings.get("customModels", []) if isinstance(row, dict)]
+        return {}
+    if (not isinstance(settings, dict) or not isinstance(settings.get("customModels", []), list)
+            or not isinstance(settings.get("modelFallbacks", {}), dict)):
+        raise ValueError("Factory settings require a customModels list and a modelFallbacks object")
+    return settings
+
+
+def configured_models(settings):
+    return [row for config in settings for row in config.get("customModels", []) if isinstance(row, dict)]
 
 
 def cloud_context(user_dir, project):
     profile_path = Path(__file__).resolve().parents[1] / "codex-deepseek.json"
     profile = read_json(profile_path)
     names = ("settings.json", "settings.local.json")
-    personal = [row for name in names for row in configured_models(user_dir / name)]
-    project_models = [row for name in names for row in configured_models(project / ".factory" / name)]
+    personal_settings = [factory_settings(user_dir / name) for name in names]
+    project_settings = [factory_settings(project / ".factory" / name) for name in names]
+    personal = configured_models(personal_settings)
+    project_models = configured_models(project_settings)
     for expected in profile["models"].values():
         model_id = expected["id"]
         if any(row.get("id") == model_id for row in project_models):
@@ -141,20 +148,25 @@ def cloud_context(user_dir, project):
             rows[0].get(key) != expected[key] for key in ("model", "provider", "baseUrl")
         ) or not (rows[0].get("apiKey") or rows[0].get("apiKeyHelper")):
             raise ValueError(f"Configure one direct custom model for {model_id} in Factory Settings")
-    native = ", ".join(f'{role} = {profile["models"][key]["id"]}'
-                       for role, key in profile["native"].items())
-    roles = "\n".join(f'- {droid} = {profile["models"][key]["id"]}'
-                      for droid, (_, key) in profile["roles"].items())
+    primary, fallback = next(iter(profile["modelFallbacks"].items()))
+    for settings in (*personal_settings, *project_settings):
+        mapping = settings.get("modelFallbacks", {})
+        if (primary in mapping and mapping[primary] != fallback) or fallback in mapping:
+            raise ValueError(f"Keep only the cloud profile fallback from {primary} to {fallback}")
+    if not any(settings.get("modelFallbacks", {}).get(primary) == fallback for settings in personal_settings):
+        raise ValueError(f"Set the personal Factory modelFallbacks mapping from {primary} to {fallback}")
+    native = ", ".join(profile["native"])
+    roles = "\n".join(f"- {droid} → {droid}-fallback" for droid in profile["roles"])
     return (
         "Routing profile: codex-deepseek. Pass this profile name and these model assignments "
-        "to each spawned agent, Mission feature and validator handoff. Use only the listed "
-        "custom IDs, which bind to the operator's own OpenAI and DeepSeek keys. "
-        "Verify the Factory native actor models before dispatching or advancing Mission "
-        "execution. If an actor is misconfigured or unavailable, stop and report its role "
-        "and required model. Native models are selected in Factory before the run. "
-        "Do not switch to any other model, provider, linked account or profile.\n"
-        f"Native models: {native}.\n"
-        f"Specialist droids:\n{roles}\n"
+        "to each spawned agent, Mission feature and validator handoff. Start every role "
+        "with OpenAI Codex under the operator's API key. DeepSeek is the sole provider fallback. "
+        "Confirm Factory's native actor selections before dispatching. Use the paired fallback "
+        "droid only after a confirmed Codex provider failure, if Factory has not already used "
+        "DeepSeek and the failed run's state is accounted for. Report the actual model and "
+        "trigger. Keep any recovery inside the selected Factory mode and preserve its approvals.\n"
+        f"Native roles ({native}): {primary} first, {fallback} only for provider failure.\n"
+        f"Specialist droids ({primary} first, paired {fallback} retry):\n{roles}\n"
         "For classification, call routing-cloud-classifier with generic role and complexity signals. "
         "Run independent candidate review with routing-cloud-review. Read route-work for the workflow."
     )
