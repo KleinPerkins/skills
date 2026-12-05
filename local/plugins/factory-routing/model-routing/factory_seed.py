@@ -43,12 +43,25 @@ def product_droid(catalog, target):
             "Return evidence to " + charter["handoff"] + ".", ""]
     return "\n".join(body).encode()
 
-_ROOT = Path(__file__).resolve().parent
-_TOOL = _ROOT / "product-routing"
-if not _TOOL.is_dir():
-    _TOOL = _ROOT.parents[2] / "tools/product-routing"
-DEFINITIONS = _TOOL / "definitions"
-sys.path.insert(0, str(_TOOL / "runtime"))
+def tool_directory(plugin_root):
+    """Use the installed release projection or the sibling tool in a Skills checkout."""
+    packaged = plugin_root / "product-routing"
+    if packaged.is_dir():
+        return packaged
+    # Source layout: local/plugins/factory-routing/model-routing and local/tools.
+    package = plugin_root.parent
+    plugins = package.parent
+    shelf = plugins.parent
+    source_tool = shelf / "tools" / "product-routing"
+    if (package.name == "factory-routing" and plugins.name == "plugins"
+            and shelf.name == "local" and source_tool.is_dir()):
+        return source_tool
+    raise ValueError("missing reviewed product-routing tool beside the Factory adapter")
+
+
+CORE = tool_directory(Path(__file__).resolve().parent)
+DEFINITIONS = CORE / "definitions"
+sys.path.insert(0, str(CORE / "runtime"))
 
 
 def _unique_object(pairs):

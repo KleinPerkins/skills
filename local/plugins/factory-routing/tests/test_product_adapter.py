@@ -52,6 +52,15 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(self.start(), {})
         self.assertIsNone(adapter.context(self.project))
 
+    def test_source_and_installed_packages_resolve_the_same_catalog(self):
+        source = installer.factory_seed.tool_directory(ROOT / "model-routing")
+        deployed = installer.factory_seed.tool_directory(self.root)
+        self.assertEqual(source, ROOT.parent.parent / "tools" / "product-routing")
+        self.assertEqual(deployed, self.root / "product-routing")
+        for asset in (source / "definitions").glob("*.json"):
+            self.assertEqual((deployed / "definitions" / asset.name).read_bytes(), asset.read_bytes())
+        self.assertEqual(adapter.baseline(ROOT), adapter.baseline(ROOT / "model-routing"))
+
     def test_migrates_rendered_v1_and_tracks_a_real_terminal_event_shape(self):
         self.select()
         output = self.start()["hookSpecificOutput"]["updatedInput"]

@@ -14,13 +14,10 @@ import sys
 import uuid
 
 ROOT = Path(__file__).resolve().parent
-CORE = ROOT / "product-routing"
-if not CORE.is_dir():
-    CORE = ROOT.parents[2] / "tools/product-routing"
-sys.path[:0] = [str(CORE / "runtime"), str(ROOT)]
+sys.path.insert(0, str(ROOT))
+from factory_seed import CORE, PRODUCT_INTENTS, V1, baseline, default_selection, product_droid
 from catalog import read_json, resolve, validate, validate_pair
 from factory_models import LOCAL, host_models
-from factory_seed import PRODUCT_INTENTS, V1, baseline, default_selection, product_droid
 from routing import open_store, state_path
 
 

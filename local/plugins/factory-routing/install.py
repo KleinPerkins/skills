@@ -64,14 +64,14 @@ def payload(source, models):
             files[name] = raw
     # Package the canonical tool from this same reviewed export. Factory's
     # cache is a release projection; the editable source lives on the tool shelf.
-    core = source.parents[1] / "tools/product-routing"
+    core = factory_seed.tool_directory(source / "model-routing")
     for folder in ("runtime", "definitions"):
         paths = sorted((core / folder).glob("*.py" if folder == "runtime" else "*.json"))
         if not paths or any(not p.is_file() or p.is_symlink() for p in paths):
             raise ValueError(f"incomplete product-routing {folder} export")
         for path in paths:
             files[f"model-routing/product-routing/{folder}/{path.name}"] = path.read_bytes()
-    catalog = factory_seed.baseline(plugin, core / "definitions")
+    catalog = factory_seed.baseline(source, core / "definitions")
     for target, model in models.items():
         catalog["deployments"][target + "@1"]["model"] = model
     for target in factory_seed.PRODUCT_INTENTS:
