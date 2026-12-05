@@ -214,7 +214,8 @@ def invoke(route, packet, instructions, progress, *, schema=contract.REPORT_SCHE
                 raw = response.read(legacy.MAX_OUTPUT + 1)
         require(len(raw) <= legacy.MAX_OUTPUT, 'local response exceeds limit')
         choice, = contract.parse(raw)['choices']
-        require(choice.get('finish_reason') == 'stop' and not choice['message'].get('tool_calls'),
+        require(isinstance(choice, dict) and isinstance(choice.get('message'), dict)
+                and choice.get('finish_reason') == 'stop' and not choice['message'].get('tool_calls'),
                 'local model did not complete a no-tool report')
         result = contract.parse(choice['message']['content'])
     elif route['kind'] == 'codex':

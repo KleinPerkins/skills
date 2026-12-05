@@ -231,6 +231,16 @@ class ReviewRunnerTests(unittest.TestCase):
             self.assertEqual(runner.assess_p3(route, packet, proposals, progress), [])
         progress.assert_called_with('p3_assessment_unavailable', reason='OSError')
 
+    def test_malformed_provider_message_cannot_abort_passing_review(self):
+        packet = {'tuple': target(), 'untrusted_candidate_diff': 'exact change'}
+        route = {'kind': 'local-socket', 'model': 'fixture', 'timeout': 30}
+        progress = Mock()
+        for choice in (None, {'finish_reason': 'stop', 'message': None}):
+            with self.subTest(choice=choice), patch.object(
+                    runner, 'local_socket_response', return_value=contract.canonical({'choices': [choice]})):
+                self.assertEqual(runner.assess_p3(route, packet, [finding('P3')], progress), [])
+                progress.assert_called_with('p3_assessment_unavailable', reason='Invalid')
+
     def test_freeze_reads_policy_from_base(self):
         base_enrollment = json.loads((SCRIPTS.parent / '.github' / 'review-enrollments.json').read_bytes())
         policy = json.dumps(dict(base_enrollment, portable_review='v2')).encode()
@@ -346,6 +356,40 @@ class ReviewRunnerTests(unittest.TestCase):
 
 
 class P3IssuesTests(unittest.TestCase):
+    def test_issue_reconciliation_binds_assessment_to_app_approval_and_merge(self):
+        api = Mock()
+        prefix = '/repos/' + followups.app.REPOSITORY
+        approved = dict(record(report('P3')), p3_actions=[action()])
+        stamp = contract.utc()
+        binding = approved['tuple']
+        merge_sha = 'f' * 40
+        pull = {'number': binding['pr'], 'node_id': binding['pr_node_id'], 'merged': True,
+                'merged_by': {'id': followups.app.BOT_ID}, 'head': {'sha': binding['head_sha']},
+                'merge_commit_sha': merge_sha, 'merged_at': stamp}
+        review = {'id': 1, 'user': {'id': followups.app.BOT_ID}, 'state': 'APPROVED',
+                  'commit_id': binding['head_sha'], 'submitted_at': stamp,
+                  'body': contract.SIGNED_APPROVAL + contract.digest(contract.canonical(approved))}
+        api.pages.return_value = [review]
+        tag = {'id': 1, 'created_at': stamp, 'updated_at': stamp, 'body': contract.MARKER + 'fixture'}
+        with tempfile.TemporaryDirectory() as tmp:
+            key = Path(tmp) / 'runner'
+            subprocess.run([contract.SSH_KEYGEN, '-q', '-t', 'ed25519', '-N', '', '-f', str(key)], check=True)
+            policy = {'portable_review_signers': {'test': ' '.join(key.with_suffix('.pub').read_text().split()[:2])}}
+            signed = contract.sign_record(approved, 'test', key, 1)
+            tag['body'] = contract.MARKER + contract.canonical(signed).decode()
+            encoded = followups.base64.b64encode(contract.canonical(policy)).decode()
+            inputs = [{'sha': merge_sha, 'parents': [{'sha': binding['base_sha']}]},
+                      {'encoding': 'base64', 'content': encoded}]
+            with patch.object(followups.contract, 'verify_review_ref_guard') as guard, \
+                 patch.object(followups.contract, 'signed_records', return_value=[tag]):
+                api.request.side_effect = inputs
+                self.assertEqual(followups.approved_record(api, prefix, pull), approved)
+                guard.assert_called_once()
+                api.request.side_effect = inputs
+                review['body'] = contract.SIGNED_APPROVAL + '0' * 64
+                with self.assertRaisesRegex(followups.contract.Invalid, 'approved P3 review record'):
+                    followups.approved_record(api, prefix, pull)
+
     def test_legacy_app_approval_cannot_publish_even_with_action_shaped_data(self):
         api = Mock()
         stamp = contract.utc()

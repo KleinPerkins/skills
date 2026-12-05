@@ -27,6 +27,12 @@ actions from the App-approved signed record with a line link in the merged
 code. Historical findings without this assessment are retained in their review
 records. They do not create issues.
 
+The hosted follow-up job reads GitHub's merge, App approval, protected policy,
+and signed review references. A local installer or product routing change is
+outside that job's execution path. Regression tests for this workflow exercise
+the signed approval, the issue write decision, and the recovery from a malformed
+assessment response.
+
 ## Activation evidence
 
 - Verify the public Skills identity in Dev's protected delivery policy.
