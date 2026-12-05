@@ -19,7 +19,7 @@ LINKED = {
 }
 
 
-def verify_linked(droid, model, permissions, settings, run):
+def verify_linked(droid, model, permissions, settings, run, inventories=None):
     """Read Factory's model/tool inventory. Execution keeps the caller's native autonomy."""
     label = LINKED.get(model)
     if not label:
@@ -33,17 +33,18 @@ def verify_linked(droid, model, permissions, settings, run):
     by_action = {"respond": (), "read": ("Read", "LS", "Glob", "Grep"),
                  "edit": ("ApplyPatch",), "execute": ("Execute",)}
     required = {tool for action in permissions for tool in by_action[action]}
-    argv = [droid, "exec", "--model", model, "--list-tools"]
-    if required:
-        argv += ["--auto", "high", "--only-tools", ",".join(sorted(required))]
-    listing = run(argv).splitlines()
-    if not listing or listing[0] != "Available tools for " + label:
-        raise ValueError("linked provider or model differs from the selected profile")
-    allowed = {m[1] for line in listing
-               if (m := re.fullmatch(r"\s*• ([^\s]+)(?: \(.+\))? - status: allowed", line))}
-    # Some linked models list their Script wrappers even with --only-tools.
-    # These delegate to the current toolset; neither grants another native action.
-    if required and allowed - {"Script", "WaitForScript"} != required:
+    if inventories is None:
+        inventories = {}
+    if model not in inventories:
+        argv = [droid, "exec", "--model", model, "--list-tools", "--auto", "high"]
+        listing = run(argv).splitlines()
+        if not listing or listing[0] != "Available tools for " + label:
+            raise ValueError("linked provider or model differs from the selected profile")
+        inventories[model] = {m[1] for line in listing
+                              if (m := re.fullmatch(r"\s*• ([^\s]+)(?: \(.+\))? - status: allowed", line))}
+    # This is the unfiltered model inventory. The droid declaration and native
+    # pre-call guard enforce the assignment's upper bound in the child session.
+    if not required <= inventories[model]:
         raise ValueError("linked model cannot apply the declared tool permissions")
 
 

@@ -53,4 +53,10 @@ An operator can change a fleet, router or supported setting in a private catalog
 The Factory adapter checks each selected role charter against its installed release.
 Changing a role's decision rights or instructions goes through a reviewed catalog update.
 
+Factory includes skill loading and task-list tools in native droids. The plugin checks
+each routed child's tool call against its pinned role, including calls through Script.
+It identifies the child from Factory's session header and its parent's assignment marker.
+The parent orchestrator keeps its own tools. [Factory subagents](https://docs.factory.com/harness/subagents)
+and [Factory hooks](https://docs.factory.com/harness/hooks) describe the two native interfaces.
+
 Inspect what a worker used with the bundled CLI, `python3 -I -B product-routing/runtime/routing.py inspect <assignment>`. Unfinished assignments keep their model, role, fleet and router across a preference change. A queued identical Task resumes its original selection. A launch acknowledgement retains the reservation until Factory reports that the child stopped.

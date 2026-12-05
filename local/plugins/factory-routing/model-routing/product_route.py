@@ -15,7 +15,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-from factory_seed import CORE, PRODUCT_INTENTS, V1, baseline, default_selection, product_droid
+from factory_seed import CORE, PRODUCT_INTENTS, TOOLS, V1, baseline, default_selection, product_droid
 from catalog import read_json, resolve, validate, validate_pair
 from factory_models import LOCAL, host_models, verify_linked
 from routing import open_store, state_path
@@ -45,7 +45,7 @@ def verify_bindings(catalog, members, plugin_root, project):
         raise ValueError("selected local deployment is unqualified")
     aliases = host_models(droid, Path.home() / ".factory/settings.json", cli_output,
                           sorted(local_targets)) if local_targets else {}
-    linked = set()
+    linked = {}
     for profile in profiles:
         target = profile["target"]
         if target not in V1 and target not in PRODUCT_INTENTS:
@@ -68,10 +68,8 @@ def verify_bindings(catalog, members, plugin_root, project):
             if aliases.get(profile["deployment"].split("@")[0]) != profile["model"]:
                 raise ValueError(f"local model is unavailable for {target}")
         else:
-            binding = (profile["model"], tuple(sorted(profile["permissions"])))
-            if binding not in linked:
-                verify_linked(droid, *binding, Path.home() / ".factory/settings.json", cli_output)
-                linked.add(binding)
+            verify_linked(droid, profile["model"], profile["permissions"],
+                          Path.home() / ".factory/settings.json", cli_output, linked)
         # A workspace or personal droid may shadow a packaged native target.
         for parent in (project, *project.parents, Path.home()):
             shadow = parent / ".factory/droids" / (target + ".md")
@@ -138,6 +136,54 @@ def session_key(event):
     if not isinstance(session, str) or not session:
         raise ValueError("missing Factory session ID")
     return hashlib.sha256(session.encode()).hexdigest()[:24]
+
+
+def child_tool_guard(event):
+    """Bind this child to its actual assignment before allowing a native tool."""
+    if event.get("hook_event_name") != "PreToolUse" or not state_path().exists():
+        return {}
+    project_scope = scope(event.get("cwd"))
+    store = open_store()
+    if not store.selection(project_scope):
+        return {}
+    # Factory supplies the transcript path. Only its bounded session_start
+    # record is needed; never read prompts, messages or tool results.
+    sid = event.get("session_id", "")
+    path = Path(event.get("transcript_path", ""))
+    sessions = (Path.home() / ".factory/sessions").resolve(strict=True)
+    if (not re.fullmatch(r"[0-9a-f-]{36}", sid) or path.name != sid + ".jsonl"
+            or path.is_symlink() or not path.is_absolute() or not path.resolve(strict=True).is_relative_to(sessions)):
+        raise ValueError("unable to verify native session for tool access")
+    with path.open("rb") as stream:
+        header = json.loads(stream.readline(64 * 1024))
+    if header.get("type") != "session_start" or header.get("id") != sid or scope(header.get("cwd")) != project_scope:
+        raise ValueError("native session identity differs from its header")
+    parent = header.get("callingSessionId")
+    if not parent:
+        return {}
+    parent_key = session_key({"session_id": parent})
+    title = header.get("title", "")
+    target, _, marker = title.partition(": ")
+    match = re.fullmatch(r"product/([a-f0-9]{24}-[a-f0-9-]{36})/([1-9][0-9]*)", marker)
+    if not match:
+        # Native validators keep their existing tool policy. An unidentified
+        # child of a parent with a live governed dispatch cannot inherit access.
+        if target.lower() not in {"scrutiny-feature-reviewer", "user-testing-flow-validator"} and any(
+            r["assignment"].startswith(parent_key + "-") for r in store.active(project_scope)
+        ):
+            raise ValueError("cannot identify this child of the active routing assignment")
+        return {}
+    record = store.inspect(match[1])
+    if (not match[1].startswith(parent_key + "-") or record["scope"] != project_scope
+            or record["attempt"] != int(match[2]) or record["status"] != "running"
+            or record["selected"]["target"] != target.lower()):
+        raise ValueError("native child differs from its active assignment")
+    allowed = {tool for action in record["selected"]["permissions"] for tool in TOOLS[action]}
+    # Factory also checks underlying calls made by Script. These wrappers have
+    # no direct filesystem or network access; every external effect uses a tool.
+    if event.get("tool_name") in allowed | {"Script", "WaitForScript"}:
+        return {}
+    return {"decision": "block", "reason": "This tool is outside the selected product role's permissions."}
 
 
 def prepare(store, event, tool, selection, project, root):
@@ -214,6 +260,9 @@ def handle(event, root=ROOT):
         return {}
     if hook != "PreToolUse" or event.get("tool_name") != "Task":
         return {}
+    decision = child_tool_guard(event)
+    if decision:
+        return decision
     tool = event.get("tool_input")
     if not isinstance(tool, dict):
         raise ValueError("missing native Task input")
@@ -238,6 +287,7 @@ def main():
     activate.add_argument("--router")
     activate.add_argument("--expected-revision", type=int)
     sub.add_parser("hook")
+    sub.add_parser("guard")
     args = cli.parse_args()
     try:
         if args.command == "migrate-v1":
@@ -246,6 +296,8 @@ def main():
             output = compact(select(open_store(), args.project.resolve(strict=True),
                                     read_json(args.catalog) if args.catalog else None,
                                     args.fleet, args.router, args.expected_revision))
+        elif args.command == "guard":
+            output = child_tool_guard(json.load(sys.stdin))
         else:
             output = handle(json.load(sys.stdin))
         print(json.dumps(output, sort_keys=True))

@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import uuid
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,10 +36,14 @@ class AdapterTests(unittest.TestCase):
         self.settings = home / ".factory/settings.json"
         self.settings.write_text('{"customModels": []}')
         self.enterContext(patch.object(Path, "home", return_value=home))
+        self.parent_id = str(uuid.uuid4())
+        self.parent_path = home / ".factory/sessions/fixture" / (self.parent_id + ".jsonl")
+        self.parent_path.parent.mkdir(parents=True)
+        self.parent_path.write_text(json.dumps(dict(type="session_start", id=self.parent_id, cwd=str(self.project))) + "\n")
         self.enterContext(patch.object(adapter, "host_models", return_value=aliases))
         def listing(argv):
             label = installer.factory_models.LINKED[argv[argv.index("--model") + 1]]
-            tools = argv[-1].split(",") if "--only-tools" in argv else []
+            tools = ["Read", "LS", "Glob", "Grep", "ApplyPatch", "Execute", "Skill", "TodoWrite"]
             return "\n".join(["Available tools for " + label, *("  • " + t + " - status: allowed" for t in tools)])
         self.enterContext(patch.object(adapter, "cli_output", side_effect=listing))
         self.store = adapter.open_store()
@@ -49,12 +54,13 @@ class AdapterTests(unittest.TestCase):
         return adapter.select(self.store, self.project, catalog or self.catalog, fleet, router, None, self.root)
 
     def start(self, target="routing-classifier"):
-        return adapter.handle({"tool_name": "Task", "hook_event_name": "PreToolUse", "session_id": "parent",
+        return adapter.handle({"tool_name": "Task", "hook_event_name": "PreToolUse", "session_id": self.parent_id,
+                               "transcript_path": str(self.parent_path),
                                "cwd": str(self.project), "tool_input": {"subagent_type": target,
                                "description": "brief", "prompt": "A generic bounded task with clear checks."}}, self.root)
 
     def stop(self, marker, **fields):
-        return adapter.handle(dict(hook_event_name="SubagentStop", session_id="parent", cwd=str(self.project),
+        return adapter.handle(dict(hook_event_name="SubagentStop", session_id=self.parent_id, cwd=str(self.project),
                                    task_name=marker, task_result="Returned evidence", **fields), self.root)
 
     def test_unselected_project_uses_existing_native_path(self):
@@ -117,14 +123,39 @@ class AdapterTests(unittest.TestCase):
             self.select()
         self.assertIsNone(self.store.selection(self.scope))
 
-    def test_model_inventory_accepts_native_wrappers_and_rejects_extra_actions(self):
+    def test_model_inventory_checks_availability_without_filtering(self):
         model = "custom:chatgpt/gpt-6.2-astra"
         rows = ["Available tools for GPT-6.2 Astra · ChatGPT"]
         rows += ["  • " + name + " - status: allowed" for name in ("Read", "LS", "Glob", "Grep", "Script", "WaitForScript")]
-        adapter.verify_linked("droid", model, ["read"], self.settings, lambda argv: "\n".join(rows))
-        rows.append("  • Execute - status: allowed")
+        def unfiltered(argv):
+            self.assertNotIn("--only-tools", argv)
+            return "\n".join(rows)
+        adapter.verify_linked("droid", model, ["read"], self.settings, unfiltered)
         with self.assertRaisesRegex(ValueError, "permissions"):
-            adapter.verify_linked("droid", model, ["read"], self.settings, lambda argv: "\n".join(rows))
+            adapter.verify_linked("droid", model, ["execute"], self.settings, unfiltered)
+
+    def test_native_child_permission_ceiling_includes_ambient_tools(self):
+        self.select()
+        call = self.start()["hookSpecificOutput"]["updatedInput"]
+        sid = str(uuid.uuid4())
+        path = Path.home() / ".factory/sessions/test" / (sid + ".jsonl")
+        path.parent.mkdir(parents=True)
+        event = dict(hook_event_name="PreToolUse", session_id=sid, transcript_path=str(path), cwd=str(self.project))
+        header = dict(type="session_start", id=sid, cwd=str(self.project), callingSessionId=self.parent_id,
+                      title="Routing-classifier: " + call["description"])
+        def write():
+            path.write_text(json.dumps(header) + "\n" + "non-header content need not even parse")
+        write()
+        for tool in ("TodoWrite", "Skill", "Read", "Execute", "Task", "unknown"):
+            self.assertEqual(adapter.child_tool_guard(dict(event, tool_name=tool))["decision"], "block")
+        self.assertEqual(adapter.child_tool_guard(dict(event, tool_name="Script")), {})
+        header["title"] = "unidentified"
+        write()
+        with self.assertRaisesRegex(ValueError, "cannot identify"):
+            adapter.child_tool_guard(dict(event, tool_name="Skill"))
+        del header["callingSessionId"]
+        write()
+        self.assertEqual(adapter.child_tool_guard(dict(event, tool_name="Skill")), {})
 
     def test_native_applies_a_typed_role_setting_and_records_failure(self):
         c = self.catalog

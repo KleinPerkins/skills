@@ -13,6 +13,17 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "^(?!Task$).*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${DROID_PLUGIN_ROOT}/product_route.py\" guard",
+            "timeout": 12,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
         "matcher": "^Task$",
         "hooks": [
           {
