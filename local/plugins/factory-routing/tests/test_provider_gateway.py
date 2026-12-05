@@ -3,6 +3,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -123,6 +124,18 @@ class GatewayTests(unittest.TestCase):
             packet = {**self.packet, "model": request_id}
             self.assertEqual(gateway.provider_packet(packet, gateway.ROUTE_MODEL)["model"], "gpt-5.3-codex")
             self.assertEqual(gateway.provider_packet(packet, "deepseek-flash")["model"], "deepseek-flash")
+
+    def test_credential_retires_only_an_authenticated_previous_revision(self):
+        previous = "1" * 64
+        token = "2" * 64
+        with TemporaryDirectory() as directory, patch.object(gateway, "STATE", Path(directory)):
+            with patch.object(gateway, "read_token", return_value=token):
+                with patch.object(gateway, "running_revision", side_effect=(previous, None, gateway.REVISION)):
+                    with patch.object(gateway, "retire_revision") as retire:
+                        with patch.object(gateway.subprocess, "Popen") as spawn:
+                            self.assertEqual(gateway.ensure_credential(), token)
+        retire.assert_called_once_with(token, previous)
+        spawn.assert_called_once()
 
 
 if __name__ == "__main__":

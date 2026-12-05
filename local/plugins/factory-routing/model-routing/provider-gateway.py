@@ -17,7 +17,7 @@ import shlex
 import stat
 import subprocess
 import sys
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Event
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
@@ -53,6 +53,10 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 OPENER = build_opener(ProxyHandler({}), NoRedirect())
+
+
+def health_signature(token, nonce, revision):
+    return hmac.new(token.encode(), f"{nonce}:{revision}".encode(), "sha256").hexdigest()
 
 
 @dataclass
@@ -183,6 +187,7 @@ class Gateway(ThreadingHTTPServer):
         self.attempt = attempt
         self.audit = audit
         self.slots = BoundedSemaphore(8)
+        self.retiring = Event()
         self.last_request = time.monotonic()
         super().__init__(address, Handler)
 
@@ -210,10 +215,13 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_args):
         pass
 
+    def expected_host(self):
+        return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
+
     def authorized(self):
         supplied = self.headers.get("Authorization", "").encode()
         expected = f"Bearer {self.server.token}".encode()
-        return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}" and hmac.compare_digest(supplied, expected)
+        return self.expected_host() and hmac.compare_digest(supplied, expected)
 
     def write_reply(self, reply, provider=None):
         self.send_response(reply.status)
@@ -226,14 +234,23 @@ class Handler(BaseHTTPRequestHandler):
         self.server.last_request = time.monotonic()
 
     def do_GET(self):
-        if self.path == "/health" and self.authorized():
-            self.write_reply(Reply(200, "text/plain", REVISION.encode("ascii")))
-        else:
-            self.write_reply(error(404, "Unknown gateway route"))
+        nonce = self.path.removeprefix("/health/")
+        if not self.expected_host() or len(nonce) != 32 or any(c not in "0123456789abcdef" for c in nonce):
+            return self.write_reply(error(404, "Unknown gateway route"))
+        proof = health_signature(self.server.token, nonce, REVISION)
+        reply = {"revision": REVISION, "proof": proof}
+        self.write_reply(Reply(200, "application/json", json.dumps(reply).encode()))
 
     def do_POST(self):
-        if self.path != "/v1/responses" or not self.authorized():
+        if not self.authorized():
             return self.write_reply(error(401, "Unauthorized loopback request"))
+        if self.path == "/retire":
+            if self.headers.get("X-Factory-Routing-Revision") != REVISION:
+                return self.write_reply(error(409, "Gateway revision changed"))
+            self.server.retiring.set()
+            return self.write_reply(Reply(200, "application/json", b"{}"))
+        if self.path != "/v1/responses":
+            return self.write_reply(error(404, "Unknown gateway route"))
         try:
             length = int(self.headers.get("Content-Length", ""))
             if not 0 < length <= MAX_BYTES or self.headers.get("Transfer-Encoding"):
@@ -265,15 +282,33 @@ def read_token():
         return value
 
 
-def health(token):
-    request = Request(f"http://{ADDRESS[0]}:{ADDRESS[1]}/health", headers={
-        "Authorization": f"Bearer {token}",
-    })
+def running_revision(token):
+    nonce = secrets.token_hex(16)
+    url = f"http://{ADDRESS[0]}:{ADDRESS[1]}/health/{nonce}"
     try:
-        with OPENER.open(request, timeout=0.5) as response:
-            return response.read(128) == REVISION.encode("ascii")
-    except (OSError, URLError, ValueError):
-        return False
+        with OPENER.open(url, timeout=0.5) as response:
+            version = json.loads(response.read(256))
+        revision = version["revision"]
+        proof = version["proof"]
+        if (len(revision) == 64 and all(c in "0123456789abcdef" for c in revision)
+                and hmac.compare_digest(health_signature(token, nonce, revision), proof)):
+            return revision
+    except (OSError, KeyError, TypeError, ValueError):
+        return None
+    return None
+
+
+def retire_revision(token, revision):
+    request = Request(f"http://{ADDRESS[0]}:{ADDRESS[1]}/retire", data=b"", headers={
+        "Authorization": f"Bearer {token}", "X-Factory-Routing-Revision": revision,
+    }, method="POST")
+    with OPENER.open(request, timeout=2):
+        pass
+    deadline = time.monotonic() + 5
+    while running_revision(token) == revision:
+        if time.monotonic() >= deadline:
+            raise ValueError("The previous Factory routing gateway did not release its listener")
+        time.sleep(0.1)
 
 
 def ensure_credential():
@@ -288,14 +323,18 @@ def ensure_credential():
             with os.fdopen(fd, "w") as item:
                 item.write(secrets.token_hex(32))
             token = read_token()
-        if not health(token):
+        active = running_revision(token)
+        if active and active != REVISION:
+            retire_revision(token, active)
+            active = running_revision(token)
+        if active != REVISION:
             process = subprocess.Popen(
                 [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "serve"],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 start_new_session=True,
             )
             for _ in range(40):
-                if health(token):
+                if running_revision(token) == REVISION:
                     break
                 if process.poll() is not None:
                     raise ValueError("The Factory gateway could not start on its loopback port")
@@ -337,7 +376,7 @@ def main():
         else:
             private_state()
             with Gateway(ADDRESS, read_token(), audit=audit) as gateway:
-                while time.monotonic() - gateway.last_request < 600:
+                while not gateway.retiring.is_set() and time.monotonic() - gateway.last_request < 600:
                     gateway.handle_request()
     except (OSError, ValueError) as err:
         parser.exit(1, f"Factory routing gateway: {err}\n")
