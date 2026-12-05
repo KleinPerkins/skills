@@ -6,7 +6,11 @@
     {
       "id": "baseline",
       "coverage": [
-        ".github/scripts/verify-skills.sh"
+        ".github/scripts/verify-skills.sh",
+        "local/plugins/factory-routing/tests/test_install.py",
+        "local/plugins/factory-routing/tests/test_product_adapter.py",
+        "local/plugins/factory-routing/tests/test_product_seed.py",
+        "local/plugins/factory-routing/tests/test_validation_slot.py"
       ],
       "timeout_seconds": 1800
     },

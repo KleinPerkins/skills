@@ -60,6 +60,9 @@ class AdapterTests(unittest.TestCase):
         for asset in (source / "definitions").glob("*.json"):
             self.assertEqual((deployed / "definitions" / asset.name).read_bytes(), asset.read_bytes())
         self.assertEqual(adapter.baseline(ROOT), adapter.baseline(ROOT / "model-routing"))
+        with self.assertRaisesRegex(ValueError, "select from the installed Factory plugin"):
+            adapter.select(self.store, self.project, self.catalog, None, None, None, ROOT / "model-routing")
+        self.assertIsNone(self.store.selection(self.scope))
 
     def test_migrates_rendered_v1_and_tracks_a_real_terminal_event_shape(self):
         self.select()

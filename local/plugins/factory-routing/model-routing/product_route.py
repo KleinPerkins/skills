@@ -35,6 +35,8 @@ def cli_output(command):
 
 def verify_bindings(catalog, members, plugin_root, project):
     """Qualify the exact rendered targets this adapter is able to apply."""
+    if not (plugin_root / "product-routing" / "runtime" / "routing.py").is_file():
+        raise ValueError("select from the installed Factory plugin after the reviewed bootstrap; source supports migrate-v1 and offline catalog validation")
     known = baseline(plugin_root, CORE / "definitions")
     profiles = [resolve(catalog, member) for member in sorted(set(members))]
     droid = shutil.which("droid") or "/Applications/Factory.app/Contents/Resources/bin/droid"
