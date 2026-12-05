@@ -49,4 +49,8 @@ python3 -I -B product_route.py select /absolute/project/path --router product-si
 
 `migrate-v1` reads the seven existing native model bindings and prints a catalog. Use `--plugin-root` to import a retained v1 installation. Keep catalogs containing machine-specific model IDs in private configuration. Use `select … --catalog <file> --fleet <ref> --router <ref>` to admit one. Selection is opt-in per physical project directory. Projects using v1 can continue without a selection.
 
+An operator can change a fleet, router or supported setting in a private catalog.
+The Factory adapter checks each selected role charter against its installed release.
+Changing a role's decision rights or instructions goes through a reviewed catalog update.
+
 Inspect what a worker used with the bundled CLI, `python3 -I -B product-routing/runtime/routing.py inspect <assignment>`. Unfinished assignments keep their model, role, fleet and router across a preference change. A queued identical Task resumes its original selection. A launch acknowledgement retains the reservation until Factory reports that the child stopped.

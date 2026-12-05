@@ -39,7 +39,9 @@
       "respond"
     ],
     "supports": {
-      "role": [],
+      "role": [
+        "report_style"
+      ],
       "deployment": [],
       "harness": [],
       "environment": []

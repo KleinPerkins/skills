@@ -128,14 +128,19 @@ class AdapterTests(unittest.TestCase):
 
     def test_native_applies_a_typed_role_setting_and_records_failure(self):
         c = self.catalog
-        c["roles"]["task-assessment@1"]["settings"]["report_style"] = {
-            "type": "enum", "choices": ["brief", "evidence"], "default": "brief"}
-        c["profiles"]["routing-classifier@1"]["supports"]["role"] = ["report_style"]
+        c["profiles"]["routing-classifier@1"]["settings"]["role"]["report_style"] = "brief"
         self.select(c)
         call = self.start()["hookSpecificOutput"]["updatedInput"]
         self.assertIn("brief verdict", call["prompt"])
         self.stop(call["description"], task_error="fixture failure")
         self.assertEqual(self.store.inspect(call["description"].split("/")[1])["status"], "abandoned")
+
+    def test_redefining_an_installed_charter_is_refused(self):
+        self.select()
+        self.catalog["roles"]["task-assessment@1"]["decisions"] = "Changed decision authority"
+        with self.assertRaisesRegex(ValueError, "role charter differs"):
+            self.select()
+        self.assertEqual(self.store.selection(self.scope)["revision"], 1)
 
     def test_local_capacity_and_independent_technical_review(self):
         self.select()

@@ -51,6 +51,8 @@ def verify_bindings(catalog, members, plugin_root, project):
         if target not in V1 and target not in PRODUCT_INTENTS:
             raise ValueError("selected profile requires an unsupported native droid")
         expected = resolve(known, target + "@1")
+        if catalog["roles"][profile["role"]] != known["roles"].get(profile["role"]):
+            raise ValueError(f"role charter differs from the installed release for {target}")
         flags = ("provider", "model", "adapter", "resource", "role")
         if (any(profile[k] != expected[k] for k in flags)
                 or set(profile["permissions"]) != set(expected["permissions"])

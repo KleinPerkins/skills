@@ -75,7 +75,16 @@
       "handoff": "Return the scoped evidence packet to orchestration",
       "boundary": "Stop and ask the product manager about an unavailable eligible route or unresolved scope"
     },
-    "settings": {}
+    "settings": {
+      "report_style": {
+        "type": "enum",
+        "choices": [
+          "evidence",
+          "brief"
+        ],
+        "default": "evidence"
+      }
+    }
   },
   "product-design@1": {
     "outcome": "Define and inspect a usable product journey and its visual and accessibility states.",
