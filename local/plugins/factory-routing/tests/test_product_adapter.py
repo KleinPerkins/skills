@@ -1,9 +1,11 @@
 """The native hook shares the portable snapshot and waits for actual child completion."""
+from contextlib import closing
 import copy
 import importlib.util
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -92,6 +94,10 @@ class AdapterTests(unittest.TestCase):
         if starts_early:
             self.assertFalse(path.exists())
             adapter.remember_origin(start_event)
+            database = adapter.state_path().with_name("factory-session-origins.sqlite3")
+            with closing(sqlite3.connect(database)) as db:
+                saved = db.execute("SELECT path FROM transcripts WHERE scope=? AND sid=?", (self.scope, sid)).fetchone()
+            self.assertEqual(saved, (str(path),))
         path.write_text(json.dumps(dict(type="session_start", id=sid, cwd=str(self.project),
                                        callingSessionId=self.parent_id, callingToolUseId=self.task_ids[marker],
                                        title=title or selected["target"] + ": " + marker)) + "\n")

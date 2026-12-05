@@ -200,13 +200,6 @@ def origin(path, scope, sid, *, learn=False, parent=None, transcript=None):
             raise ValueError("conflicting native session origin")
         if learn:
             native = native_path(sid, transcript)
-            if native.exists():
-                with native_file(native) as stream:
-                    header = read_pinned_header(db, scope, sid, stream)
-                if (scope != "factory:" + str(Path(header.get("cwd", "")).resolve(strict=True))
-                        or header.get("callingSessionId") != parent
-                        or bool(parent) != bool(header.get("callingToolUseId"))):
-                    raise ValueError("Factory origin disagrees with its local session header")
             if parent:
                 child = str(native)
                 db.execute("CREATE TABLE IF NOT EXISTS transcripts (scope TEXT, sid TEXT, path TEXT, PRIMARY KEY (scope,sid))")
@@ -214,6 +207,13 @@ def origin(path, scope, sid, *, learn=False, parent=None, transcript=None):
                 saved = db.execute("SELECT path FROM transcripts WHERE scope=? AND sid=?", (scope, sid)).fetchone()
                 if saved[0] != child:
                     raise ValueError("conflicting native child transcript")
+            if native.exists():
+                with native_file(native) as stream:
+                    header = read_pinned_header(db, scope, sid, stream)
+                if (scope != "factory:" + str(Path(header.get("cwd", "")).resolve(strict=True))
+                        or header.get("callingSessionId") != parent
+                        or bool(parent) != bool(header.get("callingToolUseId"))):
+                    raise ValueError("Factory origin disagrees with its local session header")
         return row[0]
 
 
