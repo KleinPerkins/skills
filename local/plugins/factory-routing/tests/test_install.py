@@ -5,6 +5,7 @@ import shlex
 from pathlib import Path
 import subprocess
 import sys
+import time
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -46,13 +47,14 @@ class RoutingTests(unittest.TestCase):
         self.assertFalse(routing.configured_local_model([row], label))
         self.assertFalse(any("routing-cloud-code" in name for name in routing.payload(ROOT, {})))
 
-    def run_hook(self, prompt, event="UserPromptSubmit", *, home=None, cwd=None, session="fixture-session"):
+    def run_hook(self, prompt, event="UserPromptSubmit", *, home=None, cwd=None, session="fixture-session",
+                 transcript="fixture.jsonl"):
         hook = ROOT / "model-routing/hooks/routing-context.py"
         home = home or Path(self.enterContext(TemporaryDirectory()))
         return json.loads(subprocess.check_output(
             [sys.executable, "-I", "-B", hook],
             input=json.dumps({"hook_event_name": event, "prompt": prompt, "cwd": str(cwd or home),
-                              "session_id": session}).encode(),
+                              "session_id": session, "transcript_path": str(home / transcript)}).encode(),
             env={**os.environ, "HOME": str(home)}, timeout=5,
         ))
 
@@ -87,6 +89,9 @@ class RoutingTests(unittest.TestCase):
         self.assertIn("hookSpecificOutput", follow_up)
         different_session = self.run_hook("Implement another helper.", home=home, cwd=work, session="new-session")
         self.assertEqual(different_session["decision"], "block")
+        different_transcript = self.run_hook("Implement another helper.", home=home, cwd=work,
+                                             transcript="different.jsonl")
+        self.assertEqual(different_transcript["decision"], "block")
         baseline = self.run_hook("Implement a tiny helper.", home=home)
         baseline_context = baseline["hookSpecificOutput"]["additionalContext"]
         self.assertIn("explicit operator consent", baseline_context)
@@ -94,6 +99,21 @@ class RoutingTests(unittest.TestCase):
         local_only = self.run_hook("Implement a tiny helper. Do not use cloud models.", home=home, cwd=work)
         self.assertEqual(local_only["decision"], "block")
         self.assertEqual(self.run_hook("What is the status?", home=home, cwd=work), {})
+
+    def test_cloud_choice_is_revoked_on_teardown_and_expires(self):
+        home, work, settings, profile = self.cloud_fixture()
+        settings.write_text(json.dumps({"customModels": [self.gateway_entry(profile)]}))
+        activation = "Use Codex-first cloud routing for this session. Implement a tiny helper."
+        self.assertIn("hookSpecificOutput", self.run_hook(activation, home=home, cwd=work))
+        self.assertEqual(self.run_hook(None, "SessionEnd", home=home, cwd=work), {})
+        self.assertEqual(self.run_hook("Implement another helper.", home=home, cwd=work)["decision"], "block")
+        self.assertIn("hookSpecificOutput", self.run_hook(activation, home=home, cwd=work))
+        marker, = (home / ".factory/routing-session-opt-ins").iterdir()
+        earlier = time.time() - 13 * 60 * 60
+        os.utime(marker, (earlier, earlier))
+        refusal = self.run_hook("Implement another helper.", home=home, cwd=work)
+        self.assertIn("expired", refusal["reason"])
+        self.assertFalse(marker.exists())
 
     def test_cloud_profile_blocks_missing_or_redirected_gateway(self):
         home, work, settings, profile = self.cloud_fixture()

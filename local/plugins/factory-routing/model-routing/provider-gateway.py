@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Private loopback Responses API for the Codex-first Factory profile."""
+"""Private loopback Responses API for the Codex-first Factory profile.
+
+DeepSeek documents its direct /responses endpoint, deepseek-flash, and the
+stateless Responses payload and SSE terminal events used here:
+https://api-docs.deepseek.com/guides/responses_api/
+https://api-docs.deepseek.com/api/create-response/
+"""
 
 import argparse
 from dataclasses import dataclass

@@ -55,7 +55,9 @@ it can recover through Factory's normal validator retry.
    routing plugin pins its own specialists to the same model. Begin a new cloud
    session with **Use Codex-first cloud routing for this session.** followed by
    the assignment. This opts in the selected session. Ordinary follow-up
-   assignments in that session use the same routing.
+   assignments in that session use the same routing. Factory's
+   [SessionEnd hook](https://docs.factory.com/harness/hooks) clears the choice,
+   with a 12-hour expiry for sessions that end without cleanup.
 
 Every model request starts on OpenAI Codex. The loopback gateway automatically
 tries DeepSeek V4.1 Flash after an eligible provider error, even when the
@@ -63,6 +65,9 @@ orchestrator's call fails. If both providers are unavailable, Factory receives
 an explicit error. The gateway buffers the response until a terminal event
 before making output or tool calls visible to Factory. It records provider
 names and statuses in `~/.local/share/factory-routing/gateway/outcomes.jsonl`.
+The [DeepSeek Responses API contract](https://api-docs.deepseek.com/guides/responses_api/)
+defines the direct `/responses` endpoint, portable input and tool items, and
+terminal stream events used for the fallback.
 
 Verify healthy Codex routing and DeepSeek recovery using disposable Mission
 and Workstream assignments. Check the gateway outcome and that Factory

@@ -9,6 +9,7 @@ import re
 import shlex
 import stat
 import sys
+import time
 
 
 # Match the entire chain of courtesy and request prefixes, not just one phrase.
@@ -100,6 +101,7 @@ CLOUD_EXCLUSION = re.compile(
     re.IGNORECASE,
 )
 CLOUD_ACTIVATION = "Use Codex-first cloud routing for this session."
+CLOUD_OPT_IN_SECONDS = 12 * 60 * 60
 
 
 def read_json(path):
@@ -187,35 +189,53 @@ def context_for(event, user_dir):
     return "\n\n".join((COMMON_CONTEXT, mission, WORKSTREAM_CONTEXT, context))
 
 
-def require_cloud_choice(event, user_dir, project):
-    """The project opts in to availability; an operator starts each cloud session."""
+def cloud_record(event, user_dir, project):
+    # Factory supplies the session ID and transcript path to its lifecycle hooks.
     session = event.get("session_id")
-    if not isinstance(session, str) or not session.strip():
+    transcript = event.get("transcript_path")
+    if (not isinstance(session, str) or not session.strip()
+            or not isinstance(transcript, str) or not Path(transcript).is_absolute()):
         raise ValueError("Factory did not supply a session identity for the cloud profile")
-    marker = hashlib.sha256(f"{project}\0{session}".encode()).hexdigest()
-    directory = user_dir / "routing-session-opt-ins"
-    record = directory / marker
-    activating = event["prompt"].lstrip().startswith(CLOUD_ACTIVATION)
-    if activating:
-        directory.mkdir(mode=0o700, exist_ok=True)
-    try:
-        info = directory.lstat()
-    except FileNotFoundError:
-        raise ValueError(f"Start this cloud session explicitly with: {CLOUD_ACTIVATION} Then give the assignment.") from None
+    marker = hashlib.sha256(f"{project}\0{session}\0{transcript}".encode()).hexdigest()
+    return user_dir / "routing-session-opt-ins" / marker
+
+
+def check_private_directory(directory):
+    info = directory.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise ValueError("Factory routing opt-ins must reside in a private directory")
+
+
+def require_cloud_choice(event, user_dir, project):
+    """The project opts in to availability; an operator starts each cloud session."""
+    record = cloud_record(event, user_dir, project)
+    activating = event["prompt"].lstrip().startswith(CLOUD_ACTIVATION)
     if activating:
-        try:
+        record.parent.mkdir(mode=0o700, exist_ok=True)
+    try:
+        check_private_directory(record.parent)
+        if activating:
+            record.unlink(missing_ok=True)
             descriptor = os.open(record, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
             os.close(descriptor)
-        except FileExistsError:
-            pass
-    try:
         info = record.lstat()
     except FileNotFoundError:
         raise ValueError(f"Start this cloud session explicitly with: {CLOUD_ACTIVATION} Then give the assignment.") from None
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise ValueError("Invalid Factory routing session opt-in")
+    if not 0 <= time.time() - info.st_mtime < CLOUD_OPT_IN_SECONDS:
+        record.unlink(missing_ok=True)
+        raise ValueError(f"Cloud routing opt-in expired. Start it explicitly with: {CLOUD_ACTIVATION}")
+
+
+def clear_cloud_choice(event, user_dir):
+    cwd = event.get("cwd")
+    if not isinstance(cwd, str) or not Path(cwd).is_absolute():
+        return
+    record = cloud_record(event, user_dir, Path(cwd).resolve())
+    if record.parent.exists():
+        check_private_directory(record.parent)
+        record.unlink(missing_ok=True)
 
 
 def requested_work(prompt):
@@ -248,10 +268,16 @@ def main():
     except (UnicodeError, ValueError):
         event = None
     output = {}
-    if isinstance(event, dict) and event.get("hook_event_name") == "UserPromptSubmit" \
+    user_dir = Path.home() / ".factory"
+    if isinstance(event, dict) and event.get("hook_event_name") == "SessionEnd":
+        try:
+            clear_cloud_choice(event, user_dir)
+        except (ValueError, OSError):
+            pass  # A missing teardown write still leaves a time-bounded opt-in.
+    elif isinstance(event, dict) and event.get("hook_event_name") == "UserPromptSubmit" \
             and requested_work(work_prompt(event.get("prompt"))):
         try:
-            context = context_for(event, Path.home() / ".factory")
+            context = context_for(event, user_dir)
         except (ValueError, OSError) as error:
             output = {"decision": "block", "reason": f"Factory routing profile: {error}"}
         else:
