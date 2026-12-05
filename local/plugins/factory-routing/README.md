@@ -48,7 +48,7 @@ python3 -I -B product_route.py select /absolute/project/path --fleet factory-loc
 python3 -I -B product_route.py select /absolute/project/path --router product-simple@1
 ```
 
-`migrate-v1` reads the seven existing native model bindings. Use `--plugin-root` to import a retained v1 installation. A rendered catalog that contains machine-specific model IDs requires `--output`. The command creates a private file at that path. Use `select … --catalog <file> --fleet <ref> --router <ref>` to admit one. Selection is opt-in per physical project directory. Projects using v1 can continue without a selection.
+`migrate-v1` reads the seven existing native model bindings. Use `--plugin-root` to import a retained v1 installation. A rendered catalog that contains machine-specific model IDs requires `--output`. Choose an existing directory owned by you and accessible only to your account. The command creates a private file there. Use `select … --catalog <file> --fleet <ref> --router <ref>` to admit one. Selection is opt-in per physical project directory. Projects using v1 can continue without a selection.
 
 The baseline keeps its linked ChatGPT and LM Studio assignments.
 Selecting `factory-codex@1` uses linked Luna, Terra, Sol and Astra for all portable role slots,

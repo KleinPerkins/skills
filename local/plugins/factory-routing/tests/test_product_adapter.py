@@ -108,7 +108,18 @@ class AdapterTests(unittest.TestCase):
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn("--output", refused.stderr)
         self.assertEqual(refused.stdout, "")
-        output = self.project / "catalog.json"
+        shared = self.project / "shared"
+        shared.mkdir(mode=0o755)
+        shared.chmod(0o755)
+        output = shared / "catalog.json"
+        refused = subprocess.run(command + ["--output", str(output)], capture_output=True, text=True)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("private directory", refused.stderr)
+        self.assertFalse(output.exists())
+
+        private = self.project / "private"
+        private.mkdir(mode=0o700)
+        output = private / "catalog.json"
         written = subprocess.run(command + ["--output", str(output)], capture_output=True, text=True, check=True)
         self.assertEqual(json.loads(written.stdout), {"saved": True})
         self.assertEqual(output.stat().st_mode & 0o777, 0o600)
@@ -315,6 +326,9 @@ class AdapterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "model or provider"):
                 self.stop(marker, task_error=None)
             self.assertEqual(self.store.inspect(marker.split("/")[1])["status"], "running")
+        settings.write_text("[]")
+        with self.assertRaisesRegex(ValueError, "model or provider"):
+            adapter.child_tool_guard(event)
         settings.write_text(json.dumps(saved))
         self.stop(marker, task_error=None)
         self.assertFalse(self.store.active(self.scope))
@@ -356,7 +370,12 @@ class AdapterTests(unittest.TestCase):
         replacement.write_bytes(path.read_bytes())
         replacement.replace(path)
         self.assertEqual(adapter.child_tool_guard(event), {})
-        changed = json.loads(path.read_bytes())
+        original = path.read_bytes()
+        path.write_text("[]\n")
+        with self.assertRaisesRegex(ValueError, "session identity"):
+            adapter.child_tool_guard(event)
+        path.write_bytes(original)
+        changed = json.loads(original)
         changed["callingToolUseId"] = "different-native-task"
         replacement.write_text(json.dumps(changed) + "\n")
         replacement.replace(path)

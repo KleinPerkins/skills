@@ -10,7 +10,6 @@ import re
 import sqlite3
 import subprocess
 import sys
-import tempfile
 import uuid
 
 ROOT = Path(__file__).resolve().parent
@@ -357,13 +356,24 @@ def export_catalog(catalog, path):
                for row in catalog["deployments"].values()):
             raise ValueError("use --output to save a rendered Factory catalog in a private file")
         return catalog
-    with tempfile.TemporaryDirectory(dir=path.parent, prefix=".factory-catalog-") as directory:
-        temporary = Path(directory) / "catalog.json"
-        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w") as stream:
-            json.dump(catalog, stream, sort_keys=True)
-            stream.write("\n")
-        os.link(temporary, path)
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(directory)
+        if info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise ValueError("catalog output requires a private directory owned by this user")
+        temporary = ".factory-catalog-" + uuid.uuid4().hex
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
+        try:
+            with os.fdopen(fd, "w") as stream:
+                json.dump(catalog, stream, sort_keys=True)
+                stream.write("\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.link(temporary, path.name, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
+        finally:
+            os.unlink(temporary, dir_fd=directory)
+    finally:
+        os.close(directory)
     return {"saved": True}
 
 

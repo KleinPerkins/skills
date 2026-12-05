@@ -145,7 +145,7 @@ def record_dispatch(path, scope, parent, use_id, target, marker):
 
 def read_pinned_header(db, scope, sid, stream):
     header = json.loads(stream.readline(64 * 1024))
-    if header.get("type") != "session_start" or header.get("id") != sid:
+    if not isinstance(header, dict) or header.get("type") != "session_start" or header.get("id") != sid:
         raise ValueError("native session identity differs from its header")
     # Factory rewrites an active transcript via atomic replacement. Its
     # session identity outlives the inode and a user-editable display title.
@@ -205,7 +205,8 @@ def verify_child_model(path, selected):
         saved = json.load(stream)
     locks = {"linked-chatgpt": "openai", "lm-studio": "generic-chat-completion-api",
              "deepseek": "generic-chat-completion-api"}
-    if saved.get("model") != selected["model"] or saved.get("providerLock") != locks[selected["provider"]]:
+    if (not isinstance(saved, dict) or saved.get("model") != selected["model"]
+            or saved.get("providerLock") != locks[selected["provider"]]):
         raise ValueError("executing Factory child model or provider differs from its assignment")
 
 
