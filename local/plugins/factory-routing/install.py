@@ -2,12 +2,14 @@
 import argparse
 import fcntl
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import sys
 
@@ -15,6 +17,7 @@ import sys
 SOURCE = Path(__file__).resolve().parent
 MARKET = "factory-routing"
 PLUGIN = "model-routing@factory-routing"
+RELEASE_DIRS = ("local/plugins/factory-routing", "local/tools/product-routing")
 sys.path.insert(0, str(SOURCE / "model-routing"))
 import factory_models
 import factory_seed
@@ -44,6 +47,43 @@ def run(argv):
 
 def host_models(droid, config):
     return factory_models.host_models(droid, config, run)
+
+
+def verify_release(source, checkout, revision):
+    """Verify the installer is reading the exact published export before writing."""
+    def git(*args):
+        return subprocess.check_output(
+            ["git", "--no-replace-objects", "-C", str(checkout), *args],
+            stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+
+    origin = git("remote", "get-url", "origin").decode().strip()
+    if origin not in ("git@github.com:KleinPerkins/skills.git", "https://github.com/KleinPerkins/skills.git"):
+        raise ValueError("Factory routing requires the public Skills checkout")
+    for ref in ("HEAD", "refs/remotes/origin/main"):
+        if git("rev-parse", "--verify", ref).decode().strip() != revision:
+            raise ValueError("Factory routing requires the selected published Skills main revision")
+
+    root = source.parents[2]
+    expected = set()
+    archive = git("archive", revision, "--", *RELEASE_DIRS)
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as release:
+        for member in release:
+            if member.isdir():
+                continue
+            path = root / member.name
+            if (not member.isfile() or path.is_symlink() or not path.is_file()
+                    or path.read_bytes() != release.extractfile(member).read()):
+                raise ValueError(f"Factory routing export differs from the selected revision: {member.name}")
+            expected.add(member.name)
+    actual = set()
+    for folder in RELEASE_DIRS:
+        for path in (root / folder).rglob("*"):
+            if path.is_symlink():
+                raise ValueError("Factory routing export contains an unexpected symlink")
+            if path.is_file():
+                actual.add(path.relative_to(root).as_posix())
+    if actual != expected:
+        raise ValueError("Factory routing export contains unexpected or missing files")
 
 
 def payload(source, models):
@@ -133,11 +173,13 @@ def main():
     action.add_argument("--apply", action="store_true")
     action.add_argument("--doctor", action="store_true")
     parser.add_argument("--revision", required=True)
+    parser.add_argument("--source-repo", required=True, type=Path)
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}", args.revision):
         parser.error("an exact reviewed Skills revision is required")
     droid = shutil.which("droid") or "/Applications/Factory.app/Contents/Resources/bin/droid"
     try:
+        verify_release(SOURCE, args.source_repo, args.revision)
         home = Path.home()
         files = payload(SOURCE, host_models(droid, home / ".factory/settings.json"))
         content_digest = hashlib.sha256(json.dumps({k: hashlib.sha256(v).hexdigest()

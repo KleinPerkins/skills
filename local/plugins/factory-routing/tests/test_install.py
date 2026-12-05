@@ -80,6 +80,8 @@ assert sys.argv[4:6] == ["--apply", "--revision"]
 spec = importlib.util.spec_from_file_location("archived_installer", installer)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
+assert sys.argv[7] == "--source-repo"
+module.verify_release(installer.parent, Path(sys.argv[8]), sys.argv[6])
 alias = "custom:fixture-model"
 files = module.payload(installer.parent, dict.fromkeys(module.LOCAL, alias))
 print(json.dumps(dict(revision=sys.argv[6],
@@ -100,6 +102,15 @@ print(json.dumps(dict(revision=sys.argv[6],
         git("update-ref", "refs/remotes/origin/main", revision)
         result = subprocess.check_output(install, cwd=primary, env=env, text=True, timeout=10)
         self.assertEqual(json.loads(result), dict(revision=revision, roles_sha256=recorded, local_model=True))
+        direct = [sys.executable, "-I", "-B", str(plugin / "install.py"), "--apply",
+                  "--revision", revision, "--source-repo", str(primary)]
+        refused = subprocess.run(direct, cwd=primary, env=env, capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("export differs from the selected revision", refused.stderr)
+        direct[direct.index("--revision") + 1] = "0" * 40
+        refused = subprocess.run(direct, cwd=primary, env=env, capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("selected published Skills main revision", refused.stderr)
 
     def test_refuses_a_remote_endpoint_with_a_local_model_label(self):
         label = routing.LOCAL["routing-local-simple-code"]
