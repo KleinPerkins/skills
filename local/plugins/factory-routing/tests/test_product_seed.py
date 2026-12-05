@@ -59,6 +59,8 @@ class ProductSeed(unittest.TestCase):
 
     def test_unsupported_v1_permissions_models_settings_and_roster_are_refused(self):
         cases = [
+            ("routing-classifier", "Classify an approved work packet", "Classify a different packet"),
+            ("routing-classifier", "Return one JSON object", "Return two JSON objects"),
             ("routing-classifier", 'tools: []', 'tools: ["Execute"]'),
             ("routing-design", 'custom:chatgpt/gpt-5.6-terra', 'custom:unknown/model'),
             ("routing-local-review", 'mcpServers: []', 'mcpServers: ["unknown"]'),

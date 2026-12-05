@@ -5,6 +5,7 @@ the existing installer renders them. Admission by the Factory adapter must verif
 the rendered model/provider and exact tools. Role charters are shared data; this
 module only composes them with the supported Factory integration.
 """
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -20,6 +21,17 @@ V1 = {
     "routing-local-review": ("technical-review", "review", None, ["Read", "LS", "Glob", "Grep", "Execute"]),
     "routing-local-flint": ("maintenance-feedback", "maintain", None, ["Read", "LS", "Glob", "Grep", "Create", "Edit", "ApplyPatch", "Execute"]),
 }
+# Immutable v1 package templates. The installer substitutes only the local model header.
+V1_DIGESTS = {
+    "routing-architecture": "2c5daa0c0f2c71ac4da2b4edc231e33dd3b1cde54fbe078bc74cdb9c82bc5587",
+    "routing-classifier": "55dafcd597d975900595a1783d80dbfa9f2d188ed1683a2721fa905d5108c669",
+    "routing-design": "a1f8d5c03cc8107cfe7e8c1ef0df4ba14408ef2e90c58eca31d703694df680f2",
+    "routing-local-complex-code": "d767b4550b5249a19d24bf3eee456e4f7f0a8b4a269e15d7fcfdafbc16a83356",
+    "routing-local-flint": "fa93819b683ce7b38b9688539eec932719e1eb418090bba858c97f44c24c33f7",
+    "routing-local-review": "9f1397f82af6fc93537a5be9cb8ffd10ee107766e884f3fe9713083d5bf227ce",
+    "routing-local-simple-code": "e9f686450af1edf294e36bedc89baf7215e9bf394448979c8b23b0f345375c71",
+}
+
 TOOLS = {"read": ["Read", "LS", "Glob", "Grep"], "edit": ["Create", "Edit", "ApplyPatch"],
          "execute": ["Execute"], "respond": []}
 PRODUCT_INTENTS = {"product-orchestration": "orchestrate", "product-requirements": "specify",
@@ -120,6 +132,13 @@ def read_v1(plugin_root):
                 raise ValueError("unsupported v1 cloud model migration")
         elif model != f"@model:{path.stem}@" and not (isinstance(model, str) and re.fullmatch(r"custom:[^\s\x00-\x1f\x7f]+", model)):
             raise ValueError("local model must be a v1 symbol or rendered Factory custom ID")
+        template = path.read_bytes()
+        if expected_model is None:
+            rendered = ('model: "' + model + '"').encode()
+            canonical = ('model: "@model:' + path.stem + '@"').encode()
+            template = template.replace(b'\n' + rendered + b'\n', b'\n' + canonical + b'\n', 1)
+        if hashlib.sha256(template).hexdigest() != V1_DIGESTS[path.stem]:
+            raise ValueError(f"v1 droid bytes differ from the reviewed template for {path.stem}")
         result[path.stem] = fields
     return result
 

@@ -35,21 +35,25 @@ def _expected(value, actual, label):
         raise ValueError(f"stale {label}: expected {actual}")
 
 
+def private_database(path):
+    # The caller supplies a private directory. Never create parent directories.
+    try:
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError:
+        info = os.lstat(path)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                or info.st_mode & 0o077 or info.st_nlink != 1):
+            raise ValueError("store must be a private, singly linked regular file owned by this user")
+    else:
+        os.close(fd)
+
+
 class Store:
     def __init__(self, path):
         self.path = str(Path(path).absolute())
         if str(path) == ":memory:":
             raise ValueError("store requires an explicit persistent file")
-        # The caller supplies a private directory. Never create parent directories.
-        try:
-            fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        except FileExistsError:
-            info = os.lstat(self.path)
-            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
-                    or info.st_mode & 0o077 or info.st_nlink != 1):
-                raise ValueError("store must be a private, singly linked regular file owned by this user")
-        else:
-            os.close(fd)
+        private_database(self.path)
         with self._transaction() as db:
             db.execute("CREATE TABLE IF NOT EXISTS catalogs (digest TEXT PRIMARY KEY, value TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS reservations (id TEXT PRIMARY KEY, resource TEXT NOT NULL, fleet TEXT NOT NULL, resource_limit INTEGER NOT NULL, fleet_limit INTEGER NOT NULL)")

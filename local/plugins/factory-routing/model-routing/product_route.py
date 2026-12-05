@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT))
 from factory_seed import CORE, PRODUCT_INTENTS, TOOLS, V1, baseline, default_selection, product_droid
 from catalog import read_json, resolve, validate, validate_pair
 from factory_models import LOCAL, host_models, verify_linked
+from factory_sessions import origin
 from routing import open_store, state_path
 
 
@@ -138,6 +139,22 @@ def session_key(event):
     return hashlib.sha256(session.encode()).hexdigest()[:24]
 
 
+def remember_origin(event):
+    if not state_path().exists():
+        return {}
+    project_scope = scope(event.get("cwd"))
+    if not open_store().selection(project_scope):
+        return {}
+    event_name = event.get("hook_event_name")
+    parent = event.get("calling_session_id")
+    # Factory never sends UserPromptSubmit inside a Task child. SessionStart
+    # supplies the parent for a Task child, including a background launch.
+    if event_name == "UserPromptSubmit" or (event_name == "SessionStart" and parent):
+        origin(state_path().with_name("factory-session-origins.sqlite3"), project_scope,
+               event.get("session_id"), learn=True, parent=parent if event_name == "SessionStart" else None)
+    return {}
+
+
 def child_tool_guard(event):
     """Bind this child to its actual assignment before allowing a native tool."""
     if event.get("hook_event_name") != "PreToolUse" or not state_path().exists():
@@ -158,7 +175,9 @@ def child_tool_guard(event):
         header = json.loads(stream.readline(64 * 1024))
     if header.get("type") != "session_start" or header.get("id") != sid or scope(header.get("cwd")) != project_scope:
         raise ValueError("native session identity differs from its header")
-    parent = header.get("callingSessionId")
+    parent = origin(state_path().with_name("factory-session-origins.sqlite3"), project_scope, sid)
+    if parent != header.get("callingSessionId") or (bool(parent) != bool(header.get("callingToolUseId"))):
+        raise ValueError("Factory session header disagrees with its registered native origin")
     if not parent:
         return {}
     parent_key = session_key({"session_id": parent})
@@ -166,11 +185,7 @@ def child_tool_guard(event):
     target, _, marker = title.partition(": ")
     match = re.fullmatch(r"product/([a-f0-9]{24}-[a-f0-9-]{36})/([1-9][0-9]*)", marker)
     if not match:
-        # Native validators keep their existing tool policy. An unidentified
-        # child of a parent with a live governed dispatch cannot inherit access.
-        if target.lower() not in {"scrutiny-feature-reviewer", "user-testing-flow-validator"} and any(
-            r["assignment"].startswith(parent_key + "-") for r in store.active(project_scope)
-        ):
+        if target.lower() not in {"scrutiny-feature-reviewer", "user-testing-flow-validator"}:
             raise ValueError("cannot identify this child of the active routing assignment")
         return {}
     record = store.inspect(match[1])
@@ -288,6 +303,7 @@ def main():
     activate.add_argument("--expected-revision", type=int)
     sub.add_parser("hook")
     sub.add_parser("guard")
+    sub.add_parser("origin")
     args = cli.parse_args()
     try:
         if args.command == "migrate-v1":
@@ -296,6 +312,8 @@ def main():
             output = compact(select(open_store(), args.project.resolve(strict=True),
                                     read_json(args.catalog) if args.catalog else None,
                                     args.fleet, args.router, args.expected_revision))
+        elif args.command == "origin":
+            output = remember_origin(json.load(sys.stdin))
         elif args.command == "guard":
             output = child_tool_guard(json.load(sys.stdin))
         else:

@@ -57,7 +57,9 @@ Factory includes skill loading and task-list tools in native droids. The plugin 
 each routed child's tool call against its pinned role, including calls through Script.
 An independently presented scripting or background-wait tool is refused. Native
 tool-mode compatibility must be qualified on the installed Factory version.
-It identifies the child from Factory's session header and its parent's assignment marker.
+Factory's root prompt and child start events establish the session's origin in private adapter state.
+Each native call must match that record, its session header and, for a routed child, the parent's assignment.
+An unrecognized session must resume or receive an ordinary root prompt before its tools can run.
 The parent orchestrator keeps its own tools. [Factory subagents](https://docs.factory.com/harness/subagents)
 and [Factory hooks](https://docs.factory.com/harness/hooks) describe the two native interfaces.
 

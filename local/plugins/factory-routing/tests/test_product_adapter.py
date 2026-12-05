@@ -54,6 +54,7 @@ class AdapterTests(unittest.TestCase):
         return adapter.select(self.store, self.project, catalog or self.catalog, fleet, router, None, self.root)
 
     def start(self, target="routing-classifier"):
+        adapter.remember_origin(dict(hook_event_name="UserPromptSubmit", cwd=str(self.project), session_id=self.parent_id))
         return adapter.handle({"tool_name": "Task", "hook_event_name": "PreToolUse", "session_id": self.parent_id,
                                "transcript_path": str(self.parent_path),
                                "cwd": str(self.project), "tool_input": {"subagent_type": target,
@@ -142,10 +143,14 @@ class AdapterTests(unittest.TestCase):
         path.parent.mkdir(parents=True)
         event = dict(hook_event_name="PreToolUse", session_id=sid, transcript_path=str(path), cwd=str(self.project))
         header = dict(type="session_start", id=sid, cwd=str(self.project), callingSessionId=self.parent_id,
-                      title="Routing-classifier: " + call["description"])
+                      callingToolUseId="native-task", title="Routing-classifier: " + call["description"])
         def write():
             path.write_text(json.dumps(header) + "\n" + "non-header content need not even parse")
         write()
+        with self.assertRaisesRegex(ValueError, "origin is unknown"):
+            adapter.child_tool_guard(dict(event, tool_name="Read"))
+        adapter.remember_origin(dict(hook_event_name="SessionStart", cwd=str(self.project), session_id=sid,
+                                     calling_session_id=self.parent_id))
         for tool in ("TodoWrite", "Skill", "Read", "Execute", "Task", "Script", "WaitForScript", "unknown"):
             self.assertEqual(adapter.child_tool_guard(dict(event, tool_name=tool))["decision"], "block")
         header["title"] = "unidentified"
@@ -153,8 +158,14 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cannot identify"):
             adapter.child_tool_guard(dict(event, tool_name="Skill"))
         del header["callingSessionId"]
+        del header["callingToolUseId"]
         write()
-        self.assertEqual(adapter.child_tool_guard(dict(event, tool_name="Skill")), {})
+        with self.assertRaisesRegex(ValueError, "disagrees"):
+            adapter.child_tool_guard(dict(event, tool_name="Skill"))
+        with self.assertRaisesRegex(ValueError, "conflicting native session origin"):
+            adapter.remember_origin(dict(hook_event_name="UserPromptSubmit", cwd=str(self.project), session_id=sid))
+        self.assertEqual(adapter.child_tool_guard(dict(event, tool_name="Skill", session_id=self.parent_id,
+                                                      transcript_path=str(self.parent_path))), {})
 
     def test_native_applies_a_typed_role_setting_and_records_failure(self):
         c = self.catalog
