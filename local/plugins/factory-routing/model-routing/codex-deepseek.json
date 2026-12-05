@@ -1,0 +1,94 @@
+{
+  "models": {
+    "sol": {
+      "id": "custom:routing-openai-sol",
+      "displayName": "OpenAI API · GPT-6.2 Sol",
+      "model": "gpt-6.2-sol",
+      "provider": "openai",
+      "baseUrl": "https://api.openai.com/v1",
+      "apiKey": "${OPENAI_API_KEY}"
+    },
+    "luna": {
+      "id": "custom:routing-openai-luna",
+      "displayName": "OpenAI API · GPT-6 Luna",
+      "model": "gpt-6-luna",
+      "provider": "openai",
+      "baseUrl": "https://api.openai.com/v1",
+      "apiKey": "${OPENAI_API_KEY}"
+    },
+    "terra": {
+      "id": "custom:routing-openai-terra",
+      "displayName": "OpenAI API · GPT-6.1 Terra",
+      "model": "gpt-6.1-terra",
+      "provider": "openai",
+      "baseUrl": "https://api.openai.com/v1",
+      "apiKey": "${OPENAI_API_KEY}"
+    },
+    "astra": {
+      "id": "custom:routing-openai-astra",
+      "displayName": "OpenAI API · GPT-6.2 Astra",
+      "model": "gpt-6.2-astra",
+      "provider": "openai",
+      "baseUrl": "https://api.openai.com/v1",
+      "apiKey": "${OPENAI_API_KEY}"
+    },
+    "codex": {
+      "id": "custom:routing-openai-codex",
+      "displayName": "OpenAI API · GPT-5.3-Codex",
+      "model": "gpt-5.3-codex",
+      "provider": "openai",
+      "baseUrl": "https://api.openai.com/v1",
+      "apiKey": "${OPENAI_API_KEY}"
+    },
+    "flash": {
+      "id": "custom:routing-deepseek-flash",
+      "displayName": "DeepSeek API · V4.1 Flash",
+      "model": "deepseek-flash",
+      "provider": "generic-chat-completion-api",
+      "baseUrl": "https://api.deepseek.com",
+      "apiKey": "${DEEPSEEK_API_KEY}",
+      "noImageSupport": true,
+      "extraArgs": {
+        "thinking": {
+          "type": "disabled"
+        }
+      }
+    }
+  },
+  "roles": {
+    "routing-cloud-classifier": [
+      "routing-classifier",
+      "luna"
+    ],
+    "routing-cloud-simple-code": [
+      "routing-local-simple-code",
+      "flash"
+    ],
+    "routing-cloud-complex-code": [
+      "routing-local-complex-code",
+      "codex"
+    ],
+    "routing-cloud-design": [
+      "routing-design",
+      "terra"
+    ],
+    "routing-cloud-architecture": [
+      "routing-architecture",
+      "astra"
+    ],
+    "routing-cloud-review": [
+      "routing-local-review",
+      "astra"
+    ],
+    "routing-cloud-tooling": [
+      "routing-local-flint",
+      "flash"
+    ]
+  },
+  "native": {
+    "orchestrator": "sol",
+    "workstream-agent": "sol",
+    "mission-worker": "codex",
+    "mission-validator": "sol"
+  }
+}

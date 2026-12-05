@@ -88,6 +88,22 @@ def payload(source, models):
                     raise ValueError("routing package model template is invalid")
                 raw = raw.replace(marker, models[path.stem].encode())
             files[name] = raw
+    profile = read_json(plugin / "codex-deepseek.json")
+    for name, (template, model) in profile["roles"].items():
+        original = (plugin / "droids" / f"{template}.md").read_text()
+        _, frontmatter, instructions = original.split("---", 2)
+        frontmatter = frontmatter.replace(f'name: "{template}"', f'name: "{name}"')
+        model_id = profile["models"][model]["id"]
+        frontmatter = re.sub(r'^model: .+$', f'model: "{model_id}"', frontmatter, flags=re.M)
+        if name == "routing-cloud-classifier":
+            for target, (role, _) in profile["roles"].items():
+                instructions = instructions.replace(f"`{role}`", f"`{target}`")
+            instructions = instructions.replace(
+                "when the operator requests Flint", "for bounded tooling or evidence work")
+            instructions = "\n".join(line for line in instructions.split("\n")
+                                    if "`routing-cloud-code` only" not in line)
+            instructions = instructions.replace(" An ordinary local job can queue.", "")
+        files[f"model-routing/droids/{name}.md"] = f"---{frontmatter}---{instructions}".encode()
     return files
 
 

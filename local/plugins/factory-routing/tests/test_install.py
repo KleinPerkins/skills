@@ -1,5 +1,6 @@
 from importlib.util import module_from_spec, spec_from_file_location
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -44,12 +45,72 @@ class RoutingTests(unittest.TestCase):
         self.assertFalse(routing.configured_local_model([row], label))
         self.assertFalse(any("routing-cloud-code" in name for name in routing.payload(ROOT, {})))
 
-    def run_hook(self, prompt, event="UserPromptSubmit"):
+    def run_hook(self, prompt, event="UserPromptSubmit", *, home=None, cwd=None):
         hook = ROOT / "model-routing/hooks/routing-context.py"
+        home = home or Path(self.enterContext(TemporaryDirectory()))
         return json.loads(subprocess.check_output(
             [sys.executable, "-I", "-B", hook],
-            input=json.dumps({"hook_event_name": event, "prompt": prompt}).encode(), timeout=5,
+            input=json.dumps({"hook_event_name": event, "prompt": prompt, "cwd": str(cwd or home)}).encode(),
+            env={**os.environ, "HOME": str(home)}, timeout=5,
         ))
+
+    def cloud_fixture(self):
+        home = Path(self.enterContext(TemporaryDirectory())).resolve()
+        settings = home / ".factory"
+        settings.mkdir()
+        work = home / "cloud-project"
+        work.mkdir()
+        (settings / "routing-profiles.json").write_text(json.dumps({str(work): "codex-deepseek"}))
+        config = routing.read_json(ROOT / "model-routing/codex-deepseek.json")
+        return home, work, settings / "settings.json", config
+
+    def test_cloud_profile_is_scoped_to_the_selected_project(self):
+        home, work, settings, profile = self.cloud_fixture()
+        settings.write_text(json.dumps({"customModels": list(profile["models"].values())}))
+        event = self.run_hook("Implement a tiny helper.", home=home, cwd=work)
+        context = event["hookSpecificOutput"]["additionalContext"]
+        for name in profile["roles"]:
+            self.assertIn(name, context)
+        self.assertIn("mission-worker = custom:routing-openai-codex", context)
+        self.assertIn("mission-validator = custom:routing-openai-sol", context)
+        baseline = self.run_hook("Implement a tiny helper.", home=home)
+        baseline_context = baseline["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("explicit operator consent", baseline_context)
+        self.assertNotIn("routing-cloud-simple-code", baseline_context)
+        local_only = self.run_hook("Implement a tiny helper. Do not use cloud models.", home=home, cwd=work)
+        self.assertEqual(local_only["decision"], "block")
+        self.assertEqual(self.run_hook("What is the status?", home=home, cwd=work), {})
+
+    def test_cloud_profile_blocks_missing_or_redirected_provider(self):
+        home, work, settings, profile = self.cloud_fixture()
+        self.assertEqual(self.run_hook("Implement a tiny helper.", home=home, cwd=work)["decision"], "block")
+        profile["models"]["flash"]["baseUrl"] = "http://127.0.0.1:1234/v1"
+        settings.write_text(json.dumps({"customModels": list(profile["models"].values())}))
+        output = self.run_hook("Implement a tiny helper.", home=home, cwd=work)
+        self.assertEqual(output["decision"], "block")
+        self.assertIn("custom:routing-deepseek-flash", output["reason"])
+        self.assertNotIn("127.0.0.1", output["reason"])
+
+    def test_cloud_profile_rejects_a_project_model_override(self):
+        home, work, settings, profile = self.cloud_fixture()
+        settings.write_text(json.dumps({"customModels": list(profile["models"].values())}))
+        project_settings = work / ".factory" / "settings.json"
+        project_settings.parent.mkdir()
+        project_settings.write_text(json.dumps({"customModels": [profile["models"]["sol"]]}))
+        output = self.run_hook("/route-work Implement a tiny helper.", home=home, cwd=work)
+        self.assertEqual(output["decision"], "block")
+        self.assertIn("Remove the project override for custom:routing-openai-sol", output["reason"])
+
+    def test_payload_adds_named_cloud_droids(self):
+        profile = routing.read_json(ROOT / "model-routing/codex-deepseek.json")
+        package = routing.payload(ROOT, {})
+        for droid, (_, key) in profile["roles"].items():
+            raw = package[f"model-routing/droids/{droid}.md"].decode()
+            self.assertIn(f'name: "{droid}"', raw)
+            self.assertIn(f'model: "{profile["models"][key]["id"]}"', raw)
+        classifier = package["model-routing/droids/routing-cloud-classifier.md"].decode()
+        self.assertIn("`routing-cloud-simple-code`", classifier)
+        self.assertNotIn("`routing-local-simple-code`", classifier)
 
     def test_hook_supplies_both_native_routes_without_permission_overrides(self):
         output = self.run_hook("Implement a helper and ask a separate reviewer to check it.")

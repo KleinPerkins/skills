@@ -1,9 +1,24 @@
 ---
 name: route-work
-description: Route approved Factory Mission or Workstream assignments to the pinned Codex and LM Studio droids. Use for Factory Mission and Workstream assignments that need local-first implementation and review.
+description: Route approved Factory Mission and Workstream assignments through the selected routing profile.
 ---
 
 # Route work
+
+Use the selected Factory mode for the entire assignment. In the absence of a profile
+in the routing hook or the parent handoff, use the baseline. For a
+`codex-deepseek` assignment, carry the profile name and its explicit model IDs into
+each Mission feature, validator handoff, and regular Workstream agent. Apply the
+same planning, approval, separation of writers, exact-candidate review and
+handoff steps as the baseline. Use the cloud droid names supplied with the
+profile in place of the baseline table. Before dispatch, check the native
+actor selections supplied by the operator or launcher against the profile.
+If the profile or selections are missing on a cloud handoff, stop and report
+which binding is missing. Use the designated OpenAI or DeepSeek custom model
+for every inference role. Report an unavailable role and wait for resolution.
+Keep Factory's native Mission gates, including one validation Task at a time.
+
+## Baseline profile
 
 Use the selected Factory mode for the entire assignment, including Mission planning. Run on this Mac with **Local** as the execution machine, **GPT-6.2 Sol** as the orchestrator, and the configured local LM Studio provider. The orchestrator coordinates the plan, dependencies, acceptance evidence and operator decisions. Dispatch only for an explicit operator request to do the work. For questions, status checks, discussions, quoted or hypothetical requests, runtime notifications and ambiguous intent, respond without dispatch. The routing hook only adds context.
 
