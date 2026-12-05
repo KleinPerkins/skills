@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import sqlite3
 import subprocess
 import sys
@@ -17,8 +16,8 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from factory_seed import CORE, PRODUCT_INTENTS, V1, baseline, default_selection, native_tools, product_droid
 from catalog import read_json, resolve, validate, validate_pair
-from factory_models import LOCAL, host_models, verify_linked
-from factory_sessions import check_validation, native_path, origin, validation_dispatch, verify_child_model, verify_return
+from factory_models import LOCAL, host_models, native_runtime, native_script_call, verify_linked
+from factory_sessions import check_validation, native_path, origin, session_header, validation_dispatch, verify_child_model, verify_return
 from routing import open_store, state_path
 
 
@@ -40,7 +39,7 @@ def verify_bindings(catalog, members, plugin_root, project):
         raise ValueError("select from the installed Factory plugin after the reviewed bootstrap; source supports migrate-v1 and offline catalog validation")
     known = baseline(plugin_root, plugin_root / "product-routing/definitions")
     profiles = [resolve(catalog, member) for member in sorted(set(members))]
-    droid = shutil.which("droid") or "/Applications/Factory.app/Contents/Resources/bin/droid"
+    droid = native_runtime(cli_output)
     local_targets = {p["deployment"].split("@")[0] for p in profiles if p["provider"] == "lm-studio"}
     if local_targets - LOCAL.keys():
         raise ValueError("selected local deployment is unqualified")
@@ -171,8 +170,7 @@ def child_tool_guard(event):
     # record is needed; never read prompts, messages or tool results.
     sid = event.get("session_id", "")
     path = native_path(sid, event.get("transcript_path"))
-    with path.open("rb") as stream:
-        header = json.loads(stream.readline(64 * 1024))
+    header = session_header(state_path().with_name("factory-session-origins.sqlite3"), project_scope, sid, path)
     if header.get("type") != "session_start" or header.get("id") != sid or scope(header.get("cwd")) != project_scope:
         raise ValueError("native session identity differs from its header")
     parent = origin(state_path().with_name("factory-session-origins.sqlite3"), project_scope, sid)
@@ -197,10 +195,13 @@ def child_tool_guard(event):
         raise ValueError("native child differs from its active assignment")
     verify_child_model(path, record["selected"])
     allowed = native_tools(record["selected"]["provider"], record["selected"]["permissions"])
-    # Factory submits native calls made inside Script to PreToolUse as well.
-    # No generic scripting or background-job tool is a declared role action.
     if event.get("tool_name") in allowed:
         return {}
+    if event.get("tool_name") == "Script":
+        translated = native_script_call(event.get("tool_input"), allowed)
+        if translated:
+            return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": translated}}
+        return {"decision": "block", "reason": "Use one permitted native call as text(await tools.Tool({\"key\":\"value\"})), with literal JSON arguments."}
     return {"decision": "block", "reason": "This tool is outside the selected product role's permissions."}
 
 
@@ -251,7 +252,8 @@ def prepare(store, event, tool, selection, project, root):
                 raise ValueError(f"native candidate unavailable: {error}; {record['reason']}") from error
             continue
         marker = f"product/{token}/{record['attempt']}"
-        body = charter_text(record) + "\n\nWork packet\n" + prompt
+        body = (charter_text(record) + "\nIn Factory Script mode, submit one permitted native call per message "
+                'using text(await tools.Tool({"key":"value"})) with literal JSON arguments.\n\nWork packet\n' + prompt)
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {
             "description": marker, "subagent_type": selected["target"], "prompt": body}}}
     if record["status"] == "queued":

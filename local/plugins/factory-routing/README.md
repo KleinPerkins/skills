@@ -52,10 +52,12 @@ python3 -I -B product_route.py select /absolute/project/path --router product-si
 An operator can change a fleet, router or supported setting in a private catalog.
 The Factory adapter checks each selected role charter against its installed release.
 Changing a role's decision rights or instructions goes through a reviewed catalog update.
+The opt-in adapter validates the Factory-signed desktop Droid executable and its qualified version (1.28.0) before dispatch.
 
 Factory includes skill loading and task-list tools in native droids. The plugin checks
 each routed child's tool call against its pinned role, including calls through Script.
-An independently presented scripting or background-wait tool is refused. Native
+In Script mode it translates a single permitted native call with literal arguments
+into a fixed wrapper. General scripts and background waits are refused. Native
 tool-mode compatibility must be qualified on the installed Factory version.
 Factory's root prompt and child start events establish the session's origin in private adapter state.
 Each native call must match that record, its session header and, for a routed child, the parent's assignment.

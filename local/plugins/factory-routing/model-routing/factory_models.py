@@ -5,6 +5,40 @@ from urllib.parse import urlsplit
 from factory_seed import native_tools
 
 
+def native_runtime(run):
+    """Qualify the Mac adapter against the Factory desktop executable it drives."""
+    binary = "/Applications/Factory.app/Contents/Resources/bin/droid"
+    requirement = 'anchor apple generic and identifier "droid" and certificate leaf[subject.OU] = "SW6TL4V6Q5"'
+    run(["/usr/bin/codesign", "--verify", "--strict", "-R=" + requirement, binary])
+    if run([binary, "--version"]).strip() != "1.28.0":
+        raise ValueError("this Factory routing adapter was qualified with Droid 1.28.0")
+    return binary
+
+
+def native_script_call(arguments, allowed):
+    """Project one literal native tool call onto a fixed Factory Script template."""
+    if not isinstance(arguments, dict) or set(arguments) != {"script"}:
+        return None
+    script = arguments["script"]
+    if not isinstance(script, str) or len(script) > 128 * 1024:
+        return None
+    call = re.fullmatch(r"\s*(?://[^\r\n]*[\r\n]+\s*)*text\(\s*await\s+tools\.([A-Za-z]+)\((.*)\)\s*\)\s*;?\s*",
+                        script, re.S)
+    if not call or call[1] not in allowed:
+        return None
+    # Droid commonly spells the first property without quotes. Everything
+    # after that key must be literal JSON, including all argument values.
+    raw = re.sub(r'^\s*\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*:', r'{"\1":', call[2], count=1)
+    try:
+        values = json.loads(raw)
+        if not isinstance(values, dict):
+            return None
+        encoded = json.dumps(json.dumps(values, allow_nan=False, ensure_ascii=True))
+    except (ValueError, RecursionError):
+        return None
+    return {"script": f"text(await tools.{call[1]}(JSON.parse({encoded})))"}
+
+
 LOCAL = {
     "routing-local-simple-code": "LM Studio · qwen/qwen3-coder-30b",
     "routing-local-complex-code": "LM Studio · qwen/qwen3.6-35b-a3b",

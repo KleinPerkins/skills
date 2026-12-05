@@ -41,6 +41,7 @@ class AdapterTests(unittest.TestCase):
         self.parent_path.parent.mkdir(parents=True)
         self.parent_path.write_text(json.dumps(dict(type="session_start", id=self.parent_id, cwd=str(self.project))) + "\n")
         self.enterContext(patch.object(adapter, "host_models", return_value=aliases))
+        self.enterContext(patch.object(adapter, "native_runtime", return_value="/Applications/Factory.app/Contents/Resources/bin/droid"))
         def listing(argv):
             label = installer.factory_models.LINKED[argv[argv.index("--model") + 1]]
             tools = ["Read", "LS", "Glob", "Grep", "ApplyPatch", "Execute", "Skill", "TodoWrite"]
@@ -209,6 +210,53 @@ class AdapterTests(unittest.TestCase):
         settings.write_text(json.dumps(saved))
         self.stop(marker, task_error=None)
         self.assertFalse(self.store.active(self.scope))
+
+    def test_script_only_child_gets_the_same_native_read_permissions(self):
+        self.select()
+        marker = self.start("product-requirements")["hookSpecificOutput"]["updatedInput"]["description"]
+        path = self.native_child(marker)
+        event = dict(hook_event_name="PreToolUse", session_id=path.stem, transcript_path=str(path),
+                     cwd=str(self.project), tool_name="Script")
+        actual = '// Read the probe.\ntext(await tools.Read({file_path:"probe.txt"}))'
+        output = adapter.child_tool_guard(dict(event, tool_input={"script": actual}))
+        normalized = output["hookSpecificOutput"]["updatedInput"]["script"]
+        self.assertIn("tools.Read(JSON.parse(", normalized)
+        self.assertNotIn("Read the probe", normalized)
+        for arguments in ({"script": actual.replace("tools.Read", "tools.Execute")},
+                          {"script": actual + "\ntext(1)"}, {"script": actual, "background": True}):
+            self.assertEqual(adapter.child_tool_guard(dict(event, tool_input=arguments))["decision"], "block")
+        with self.assertRaisesRegex(ValueError, "exactly one"):
+            self.stop(marker)  # conflicting second child must not complete this assignment
+
+    def test_native_file_must_match_the_registered_session(self):
+        self.select()
+        marker = self.start("product-requirements")["hookSpecificOutput"]["updatedInput"]["description"]
+        path = self.native_child(marker)
+        event = dict(hook_event_name="PreToolUse", session_id=path.stem, transcript_path=str(path),
+                     cwd=str(self.project), tool_name="Read")
+        alias = path.with_suffix(".alias")
+        os.link(path, alias)
+        with self.assertRaisesRegex(ValueError, "singly linked"):
+            adapter.child_tool_guard(event)
+        alias.unlink()
+        replacement = path.with_suffix(".replacement")
+        replacement.write_bytes(path.read_bytes())
+        replacement.replace(path)
+        with self.assertRaisesRegex(ValueError, "changed after session registration"):
+            adapter.child_tool_guard(event)
+
+    def test_factory_runtime_uses_the_signed_application_for_inventory(self):
+        calls = []
+        def run(args):
+            calls.append(args)
+            return "1.28.0" if args[-1] == "--version" else ""
+        runtime = installer.factory_models.native_runtime(run)
+        self.assertEqual(calls[0][0], "/usr/bin/codesign")
+        self.assertIn("anchor apple generic", calls[0][-2])
+        self.assertEqual(calls[0][-1], runtime)
+        self.assertEqual(calls[1], [runtime, "--version"])
+        with self.assertRaisesRegex(ValueError, "1.28.0"):
+            installer.factory_models.native_runtime(lambda args: "unexpected")
 
     def test_native_validator_is_bound_to_parent_child_and_serial_slot(self):
         self.select()

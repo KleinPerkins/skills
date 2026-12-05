@@ -2,9 +2,11 @@
 from contextlib import closing
 import json
 import hashlib
+import os
 from pathlib import Path
 import re
 import sqlite3
+import stat
 import uuid
 
 from store import private_database
@@ -59,6 +61,34 @@ def native_path(sid, transcript):
     return path
 
 
+def native_file(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    stream = os.fdopen(fd, "rb")
+    info = os.fstat(fd)
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+            or info.st_nlink != 1 or info.st_mode & 0o022):
+        stream.close()
+        raise ValueError("native session data must be a singly linked file owned by the user")
+    return stream
+
+
+def pin_transcript(db, scope, sid, stream):
+    info = os.fstat(stream.fileno())
+    db.execute("CREATE TABLE IF NOT EXISTS identities (scope TEXT, sid TEXT, device INTEGER, inode INTEGER, PRIMARY KEY (scope,sid))")
+    identity = (info.st_dev, info.st_ino)
+    db.execute("INSERT OR IGNORE INTO identities VALUES (?,?,?,?)", (scope, sid, *identity))
+    saved = db.execute("SELECT device,inode FROM identities WHERE scope=? AND sid=?", (scope, sid)).fetchone()
+    if saved != identity:
+        raise ValueError("native transcript changed after session registration")
+
+
+def session_header(database, scope, sid, path):
+    private_database(database)
+    with native_file(path) as stream, closing(sqlite3.connect(database, timeout=5)) as db, db:
+        pin_transcript(db, scope, sid, stream)
+        return json.loads(stream.readline(64 * 1024))
+
+
 def origin(path, scope, sid, *, learn=False, parent=None, transcript=None):
     if not isinstance(sid, str) or not re.fullmatch(r"[0-9a-f-]{36}", sid):
         raise ValueError("Factory session identifier is missing or invalid")
@@ -74,6 +104,11 @@ def origin(path, scope, sid, *, learn=False, parent=None, transcript=None):
             raise ValueError("Factory session origin is unknown; resume the session or submit an ordinary assignment")
         if learn and row[0] != parent:
             raise ValueError("conflicting native session origin")
+        if learn and transcript:
+            native = native_path(sid, transcript)
+            if native.exists():
+                with native_file(native) as stream:
+                    pin_transcript(db, scope, sid, stream)
         if learn and parent:
             child = str(native_path(sid, transcript))
             db.execute("CREATE TABLE IF NOT EXISTS transcripts (scope TEXT, sid TEXT, path TEXT, PRIMARY KEY (scope,sid))")
@@ -88,7 +123,8 @@ def verify_child_model(path, selected):
     settings = path.with_suffix(".settings.json")
     if settings.is_symlink() or not settings.is_file():
         raise ValueError("missing native child model settings")
-    saved = json.loads(settings.read_bytes())
+    with native_file(settings) as stream:
+        saved = json.load(stream)
     locks = {"linked-chatgpt": "openai", "lm-studio": "generic-chat-completion-api"}
     if saved.get("model") != selected["model"] or saved.get("providerLock") != locks[selected["provider"]]:
         raise ValueError("executing Factory child model or provider differs from its assignment")
@@ -106,8 +142,7 @@ def verify_return(path, scope, parent, marker, selected):
         transcript = native_path(sid, raw)
         if not transcript.is_file():
             continue
-        with transcript.open("rb") as stream:
-            header = json.loads(stream.readline(64 * 1024))
+        header = session_header(path, scope, sid, transcript)
         target, _, task = str(header.get("title", "")).partition(": ")
         if task == marker:
             if (header.get("type") != "session_start" or header.get("id") != sid
