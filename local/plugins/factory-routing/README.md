@@ -60,6 +60,8 @@ tool-mode compatibility must be qualified on the installed Factory version.
 Factory's root prompt and child start events establish the session's origin in private adapter state.
 Each native call must match that record, its session header and, for a routed child, the parent's assignment.
 The adapter checks the child's recorded model and provider before allowing a tool and again before accepting its returned result. This also covers children that only return text.
+Factory owns its built-in scrutiny and user-testing workers. In a selected project the adapter records each requested validator, binds the dispatch to one child of that parent, and releases the existing serial slot using the original call. The parent retains ownership of the Mission gate.
+Factory reports startup and child-stop hook errors as warnings. A missing origin blocks a routed tool call. A missing or mismatched completion leaves the assignment open for reconciliation.
 An unrecognized session must resume or receive an ordinary root prompt before its tools can run.
 The parent orchestrator keeps its own tools. [Factory subagents](https://docs.factory.com/harness/subagents)
 and [Factory hooks](https://docs.factory.com/harness/hooks) describe the two native interfaces.

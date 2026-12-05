@@ -15,10 +15,10 @@ import uuid
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-from factory_seed import CORE, PRODUCT_INTENTS, TOOLS, V1, baseline, default_selection, product_droid
+from factory_seed import CORE, PRODUCT_INTENTS, V1, baseline, default_selection, native_tools, product_droid
 from catalog import read_json, resolve, validate, validate_pair
 from factory_models import LOCAL, host_models, verify_linked
-from factory_sessions import native_path, origin, verify_child_model, verify_return
+from factory_sessions import check_validation, native_path, origin, validation_dispatch, verify_child_model, verify_return
 from routing import open_store, state_path
 
 
@@ -187,6 +187,8 @@ def child_tool_guard(event):
     if not match:
         if target.lower() not in {"scrutiny-feature-reviewer", "user-testing-flow-validator"}:
             raise ValueError("cannot identify this child of the active routing assignment")
+        check_validation(state_path().with_name("factory-session-origins.sqlite3"), project_scope, parent,
+                         marker, target=target.lower(), child=sid)
         return {}
     record = store.inspect(match[1])
     if (not match[1].startswith(parent_key + "-") or record["scope"] != project_scope
@@ -194,7 +196,7 @@ def child_tool_guard(event):
             or record["selected"]["target"] != target.lower()):
         raise ValueError("native child differs from its active assignment")
     verify_child_model(path, record["selected"])
-    allowed = {tool for action in record["selected"]["permissions"] for tool in TOOLS[action]}
+    allowed = native_tools(record["selected"]["provider"], record["selected"]["permissions"])
     # Factory submits native calls made inside Script to PreToolUse as well.
     # No generic scripting or background-job tool is a declared role action.
     if event.get("tool_name") in allowed:
@@ -262,6 +264,10 @@ def handle(event, root=ROOT):
         return {}
     hook = event.get("hook_event_name")
     if hook == "SubagentStop":
+        if str(event.get("task_name", "")).startswith("factory-validation/"):
+            check_validation(state_path().with_name("factory-session-origins.sqlite3"), scope(event.get("cwd")),
+                             event.get("session_id"), event["task_name"], finish=True)
+            return {}
         marker = re.fullmatch(r"product/([a-f0-9]{24}-[a-f0-9-]{36})/([1-9][0-9]*)",
                               str(event.get("task_name", "")))
         if marker and marker[1].startswith(session_key(event) + "-"):
@@ -285,12 +291,19 @@ def handle(event, root=ROOT):
     tool = event.get("tool_input")
     if not isinstance(tool, dict):
         raise ValueError("missing native Task input")
-    # These two Factory-owned validators have their own qualified serial hook.
-    if tool.get("subagent_type") in {"scrutiny-feature-reviewer", "user-testing-flow-validator"}:
-        return {}
     name = scope(event.get("cwd"))
     store = open_store()
     selection = store.selection(name)
+    # Factory owns these two validators' tools and Mission gate results. Bind
+    # each native dispatch to one child while preserving v1's serial admission.
+    target = tool.get("subagent_type")
+    if target in {"scrutiny-feature-reviewer", "user-testing-flow-validator"}:
+        if not selection:
+            return {}
+        marker = validation_dispatch(state_path().with_name("factory-session-origins.sqlite3"),
+                                     name, event["session_id"], tool)
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                       "updatedInput": dict(tool, description=marker)}}
     return prepare(store, event, tool, selection, Path(event["cwd"]).resolve(), root) if selection else {}
 
 

@@ -2,6 +2,7 @@
 import json
 import re
 from urllib.parse import urlsplit
+from factory_seed import native_tools
 
 
 LOCAL = {
@@ -30,9 +31,7 @@ def verify_linked(droid, model, permissions, settings, run, inventories=None):
         raise ValueError("custom model shadows the linked account binding")
     # Linked models expose file editing as ApplyPatch. Native access during a
     # real task can be narrower than this read-only capability inventory.
-    by_action = {"respond": (), "read": ("Read", "LS", "Glob", "Grep"),
-                 "edit": ("ApplyPatch",), "execute": ("Execute",)}
-    required = {tool for action in permissions for tool in by_action[action]}
+    required = set(native_tools("linked-chatgpt", permissions))
     if inventories is None:
         inventories = {}
     if model not in inventories:

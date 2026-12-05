@@ -66,8 +66,7 @@
           {
             "type": "command",
             "command": "python3 -I -B \"${DROID_PLUGIN_ROOT}/product_route.py\" hook",
-            "timeout": 12,
-            "onFailure": "block"
+            "timeout": 12
           }
         ]
       }
@@ -78,8 +77,7 @@
           {
             "type": "command",
             "command": "python3 -I -B \"${DROID_PLUGIN_ROOT}/product_route.py\" origin",
-            "timeout": 10,
-            "onFailure": "block"
+            "timeout": 10
           }
         ]
       }

@@ -51,6 +51,19 @@ def handle(event):
     # PostToolUse means the admitted call returned. Cancellation does not
     # release by time alone, and a native validator retry gets a new session.
     if hook == "PostToolUse":
+        description = str(tool.get("description", ""))
+        if description.startswith("factory-validation/"):
+            # Factory supplies the rewritten input on return. Recover the
+            # original call fingerprint from the adapter's recorded dispatch.
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+            from product_route import scope, state_path
+            from factory_sessions import validation_fingerprint
+            if state_path().is_file():
+                from routing import open_store
+                project_scope = scope(event.get("cwd"))
+                if open_store().selection(project_scope):
+                    fingerprint = validation_fingerprint(state_path().with_name("factory-session-origins.sqlite3"),
+                                                         project_scope, session, description)
         exchange(path, fingerprint, release=True)
         return
     # Factory gathers pre-hooks for the whole batch. Waiting here would

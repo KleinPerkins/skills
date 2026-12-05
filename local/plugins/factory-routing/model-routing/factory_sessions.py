@@ -1,11 +1,52 @@
 """Record Factory-reported session origins separately from portable assignments."""
 from contextlib import closing
 import json
+import hashlib
 from pathlib import Path
 import re
 import sqlite3
+import uuid
 
 from store import private_database
+
+
+def validation_dispatch(path, scope, parent, tool):
+    """Give the native Mission validator a single-child dispatch receipt."""
+    private_database(path)
+    marker = "factory-validation/" + str(uuid.uuid4())
+    with closing(sqlite3.connect(path, timeout=5)) as db, db:
+        db.execute("CREATE TABLE IF NOT EXISTS validators (marker TEXT PRIMARY KEY, scope TEXT, "
+                   "parent TEXT, target TEXT, child TEXT, finished INTEGER NOT NULL, fingerprint TEXT NOT NULL)")
+        fingerprint = hashlib.sha256(json.dumps(tool, sort_keys=True).encode()).hexdigest()
+        db.execute("INSERT INTO validators VALUES (?,?,?,?,NULL,0,?)",
+                   (marker, scope, parent, tool["subagent_type"], fingerprint))
+    return marker
+
+
+def validation_fingerprint(path, scope, parent, marker):
+    private_database(path)
+    with closing(sqlite3.connect(path, timeout=5)) as db:
+        record = db.execute("SELECT fingerprint FROM validators WHERE marker=? AND scope=? AND parent=?",
+                            (marker, scope, parent)).fetchone()
+    if record is None:
+        raise ValueError("missing original Mission validator call")
+    return record[0]
+
+
+def check_validation(path, scope, parent, marker, *, target=None, child=None, finish=False):
+    if not re.fullmatch(r"factory-validation/[0-9a-f-]{36}", marker):
+        raise ValueError("missing native Mission validator dispatch receipt")
+    private_database(path)
+    with closing(sqlite3.connect(path, timeout=5)) as db, db:
+        if finish:
+            result = db.execute("UPDATE validators SET finished=1 WHERE marker=? AND scope=? AND parent=?",
+                                (marker, scope, parent))
+        else:
+            result = db.execute("UPDATE validators SET child=? WHERE marker=? AND scope=? AND parent=? "
+                                "AND target=? AND finished=0 AND (child IS NULL OR child=?)",
+                                (child, marker, scope, parent, target, child))
+        if result.rowcount != 1:
+            raise ValueError("native Mission validator differs from its recorded dispatch")
 
 
 def native_path(sid, transcript):

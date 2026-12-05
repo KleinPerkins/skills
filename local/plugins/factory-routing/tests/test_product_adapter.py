@@ -210,6 +210,45 @@ class AdapterTests(unittest.TestCase):
         self.stop(marker, task_error=None)
         self.assertFalse(self.store.active(self.scope))
 
+    def test_native_validator_is_bound_to_parent_child_and_serial_slot(self):
+        self.select()
+        adapter.remember_origin(dict(hook_event_name="UserPromptSubmit", cwd=str(self.project), session_id=self.parent_id))
+        target = "scrutiny-feature-reviewer"
+        tool = dict(subagent_type=target, description="inspection", prompt="A harmless check.")
+        event = dict(tool_name="Task", hook_event_name="PreToolUse", session_id=self.parent_id,
+                     transcript_path=str(self.parent_path), cwd=str(self.project), tool_input=tool)
+        hook = ROOT / "model-routing/hooks/validation-slot.py"
+        spec = importlib.util.spec_from_file_location("validation_slot", hook)
+        serial = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(serial)
+        self.enterContext(patch.object(serial, "slot_path", return_value=self.project / "slot"))
+        self.assertIsNone(serial.handle(event))
+        changed = adapter.handle(event, self.root)["hookSpecificOutput"]["updatedInput"]
+        self.assertEqual(changed["prompt"], tool["prompt"])
+        marker = changed["description"]
+        self.assertEqual(serial.handle(event)["hookSpecificOutput"]["permissionDecision"], "deny")
+        def child(description):
+            sid = str(uuid.uuid4())
+            path = self.parent_path.with_name(sid + ".jsonl")
+            path.write_text(json.dumps(dict(type="session_start", id=sid, cwd=str(self.project),
+                                           callingSessionId=self.parent_id, callingToolUseId="native-task",
+                                           title=target + ": " + description)) + "\n")
+            adapter.remember_origin(dict(hook_event_name="SessionStart", cwd=str(self.project), session_id=sid,
+                                         calling_session_id=self.parent_id, transcript_path=str(path)))
+            return dict(hook_event_name="PreToolUse", session_id=sid, cwd=str(self.project),
+                        transcript_path=str(path), tool_name="Read")
+        with self.assertRaisesRegex(ValueError, "missing native Mission validator dispatch"):
+            adapter.child_tool_guard(child("inspection"))
+        confirmed = child(marker)
+        self.assertEqual(adapter.child_tool_guard(confirmed), {})
+        with self.assertRaisesRegex(ValueError, "differs"):
+            adapter.child_tool_guard(child(marker))
+        adapter.handle(dict(hook_event_name="SubagentStop", task_name=marker, session_id=self.parent_id, cwd=str(self.project)))
+        with self.assertRaisesRegex(ValueError, "differs"):
+            adapter.child_tool_guard(confirmed)
+        self.assertIsNone(serial.handle(dict(event, hook_event_name="PostToolUse", tool_input=changed)))
+        self.assertIsNone(serial.handle(event))
+
     def test_native_applies_a_typed_role_setting_and_records_failure(self):
         c = self.catalog
         c["profiles"]["routing-classifier@1"]["settings"]["role"]["report_style"] = "brief"

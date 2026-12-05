@@ -43,12 +43,20 @@ def permissions(tools):
     return {"respond"} | {action for action, group in TOOLS.items() if set(tools) & set(group)}
 
 
+def native_tools(provider, actions):
+    if provider not in {"linked-chatgpt", "lm-studio"}:
+        raise ValueError("unknown Factory model binding")
+    return [tool for action, group in TOOLS.items() if action in actions
+            for tool in (["ApplyPatch"] if provider == "linked-chatgpt" and action == "edit" else group)]
+
+
 def product_droid(catalog, target):
     """Generate a Factory declaration from its canonical profile and role."""
     profile = catalog["profiles"][target + "@1"]
     charter = catalog["roles"][profile["role"]]
-    model = catalog["deployments"][profile["deployment"]]["model"]
-    tools = [t for action, group in TOOLS.items() if action in profile["permissions"] for t in group]
+    deployment = catalog["deployments"][profile["deployment"]]
+    model = deployment["model"]
+    tools = native_tools(deployment["provider"], profile["permissions"])
     header = {"name": target, "description": charter["outcome"], "model": model, "tools": tools, "mcpServers": []}
     body = ["---", *(k + ": " + json.dumps(v, ensure_ascii=False) for k, v in header.items()), "---", "",
             charter["decisions"], charter["completion"], "Escalate " + charter["escalation"],
