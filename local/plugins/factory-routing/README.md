@@ -48,7 +48,7 @@ python3 -I -B product_route.py select /absolute/project/path --fleet factory-loc
 python3 -I -B product_route.py select /absolute/project/path --router product-simple@1
 ```
 
-`migrate-v1` reads the seven existing native model bindings. Use `--plugin-root` to import a retained v1 installation. A rendered catalog that contains machine-specific model IDs requires `--output`. Choose an existing directory owned by you and accessible only to your account. The command creates a private file there. Use `select … --catalog <file> --fleet <ref> --router <ref>` to admit one. Selection is opt-in per physical project directory. Projects using v1 can continue without a selection.
+`migrate-v1` reads the seven existing native model bindings. Use `--plugin-root` to import a retained v1 installation. A rendered catalog that contains machine-specific model IDs requires `--output`. Export and select catalogs from a directory owned by you and accessible only to your account. Selection reads private regular files. Exports create a new catalog file. Use `select … --catalog <file> --fleet <ref> --router <ref>` to admit one. Selection is opt-in per physical project directory. Projects using v1 can continue without a selection.
 
 The baseline keeps its linked ChatGPT and LM Studio assignments.
 Selecting `factory-codex@1` uses linked Luna, Terra, Sol and Astra for all portable role slots,
@@ -68,7 +68,7 @@ and pass it as `--catalog` when selecting the fleet and router.
 An operator can change a fleet, router or supported setting in a private catalog.
 The Factory adapter checks each selected role charter against its installed release.
 Changing a role's decision rights or instructions goes through a reviewed catalog update.
-The opt-in adapter validates the Factory-signed desktop Droid executable and its qualified version (1.28.0) before dispatch. The signature identifies the executable. Hook events and session files are local reports that another process under the same login can imitate.
+The opt-in adapter validates the Factory-signed desktop Droid executable and its qualified version (1.28.0) before dispatch. The signature identifies the executable. Local routing assumes cooperation by processes running under the operator’s login. A process with that access can imitate hook events and session files, including matching parent and Task records. Those records carry routing and progress only. Protected review, merge, signing, and release require evidence issued or checked by the repository’s own process.
 
 Factory includes skill loading and task-list tools in native droids. The plugin checks
 each routed child's tool call against its pinned role, including calls through Script.

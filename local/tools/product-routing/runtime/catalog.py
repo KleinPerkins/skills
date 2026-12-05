@@ -103,21 +103,25 @@ def _specs(value, path):
         _setting_value(spec["default"], spec, entry + ".default")
 
 
-def read_json(path):
+def parse_json(stream, location):
     """Read strict JSON, refusing duplicate keys at every nesting level."""
     def pairs(items):
         result = {}
         for key, value in items:
             if key in result:
-                _fail(str(path), f"duplicate key {key!r}")
+                _fail(str(location), f"duplicate key {key!r}")
             result[key] = value
         return result
 
     def invalid_constant(value):
-        _fail(str(path), f"invalid JSON constant {value}")
+        _fail(str(location), f"invalid JSON constant {value}")
 
+    return json.load(stream, object_pairs_hook=pairs, parse_constant=invalid_constant)
+
+
+def read_json(path):
     with Path(path).open(encoding="utf-8") as stream:
-        return json.load(stream, object_pairs_hook=pairs, parse_constant=invalid_constant)
+        return parse_json(stream, path)
 
 
 def _resolve(catalog, reference):

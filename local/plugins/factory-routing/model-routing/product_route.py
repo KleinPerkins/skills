@@ -2,12 +2,14 @@
 """Factory access to the portable catalog and scoped native Task assignments."""
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import sqlite3
+import stat
 import subprocess
 import sys
 import uuid
@@ -15,7 +17,7 @@ import uuid
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from factory_seed import CORE, PRODUCT_INTENTS, V1, baseline, default_selection, native_tools, product_droid
-from catalog import read_json, resolve, validate, validate_pair
+from catalog import parse_json, resolve, validate, validate_pair
 from factory_models import LOCAL, host_models, native_runtime, native_script_call, verify_deepseek, verify_linked
 from factory_sessions import (PRODUCT_MARKER, check_validation, native_path, origin, record_dispatch,
                               session_header, task_use_id, validation_dispatch, verify_child_model, verify_return)
@@ -350,17 +352,36 @@ def handle(event, root=ROOT):
     return prepare(store, event, tool, selection, Path(event["cwd"]).resolve(), root) if selection else {}
 
 
+@contextmanager
+def private_catalog_directory(path):
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(directory)
+        if info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise ValueError("catalog requires a private directory owned by this user")
+        yield directory
+    finally:
+        os.close(directory)
+
+
+def read_private_catalog(path):
+    with private_catalog_directory(path) as directory:
+        fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        with os.fdopen(fd, encoding="utf-8") as stream:
+            info = os.fstat(stream.fileno())
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                    or info.st_mode & 0o077 or info.st_nlink != 1):
+                raise ValueError("catalog needs a private, singly linked regular file owned by this user")
+            return parse_json(stream, path)
+
+
 def export_catalog(catalog, path):
     if path is None:
         if any(row["provider"] == "lm-studio" and not row["model"].startswith("@model:")
                for row in catalog["deployments"].values()):
             raise ValueError("use --output to save a rendered Factory catalog in a private file")
         return catalog
-    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        info = os.fstat(directory)
-        if info.st_uid != os.getuid() or info.st_mode & 0o077:
-            raise ValueError("catalog output requires a private directory owned by this user")
+    with private_catalog_directory(path) as directory:
         temporary = ".factory-catalog-" + uuid.uuid4().hex
         fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
         try:
@@ -372,8 +393,6 @@ def export_catalog(catalog, path):
             os.link(temporary, path.name, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
         finally:
             os.unlink(temporary, dir_fd=directory)
-    finally:
-        os.close(directory)
     return {"saved": True}
 
 
@@ -397,8 +416,8 @@ def main():
         if args.command == "migrate-v1":
             output = export_catalog(validate(baseline(args.plugin_root, CORE / "definitions")), args.output)
         elif args.command == "select":
-            output = compact(select(open_store(), args.project.resolve(strict=True),
-                                    read_json(args.catalog) if args.catalog else None,
+            catalog = read_private_catalog(args.catalog) if args.catalog else None
+            output = compact(select(open_store(), args.project.resolve(strict=True), catalog,
                                     args.fleet, args.router, args.expected_revision))
         elif args.command == "origin":
             output = remember_origin(json.load(sys.stdin))

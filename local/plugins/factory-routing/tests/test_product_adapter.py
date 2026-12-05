@@ -71,7 +71,8 @@ class AdapterTests(unittest.TestCase):
         return use_id
 
     def start(self, target="routing-classifier"):
-        adapter.remember_origin(dict(hook_event_name="UserPromptSubmit", cwd=str(self.project), session_id=self.parent_id))
+        adapter.remember_origin(dict(hook_event_name="UserPromptSubmit", cwd=str(self.project),
+                                     session_id=self.parent_id, transcript_path=str(self.parent_path)))
         tool = dict(subagent_type=target, description="brief", prompt="A generic bounded task with clear checks.")
         use_id = self.record_task(tool)
         result = adapter.handle(dict(tool_name="Task", hook_event_name="PreToolUse", session_id=self.parent_id,
@@ -124,6 +125,15 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(json.loads(written.stdout), {"saved": True})
         self.assertEqual(output.stat().st_mode & 0o777, 0o600)
         self.assertEqual(json.loads(output.read_bytes()), self.catalog)
+        self.assertEqual(adapter.read_private_catalog(output), self.catalog)
+        output.chmod(0o644)
+        with self.assertRaisesRegex(ValueError, "private, singly linked"):
+            adapter.read_private_catalog(output)
+        output.chmod(0o600)
+        alias = private / "symlink.json"
+        alias.symlink_to(output)
+        with self.assertRaises(OSError):
+            adapter.read_private_catalog(alias)
         refused = subprocess.run(command + ["--output", str(output)], capture_output=True, text=True)
         self.assertNotEqual(refused.returncode, 0)
         self.assertEqual(json.loads(output.read_bytes()), self.catalog)
@@ -295,6 +305,14 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "permissions"):
             adapter.verify_linked("droid", model, ["execute"], self.settings, unfiltered)
 
+    def test_origin_refuses_a_root_report_that_disagrees_with_its_header(self):
+        self.select()
+        header = json.loads(self.parent_path.read_bytes())
+        header["cwd"] = str(self.project.parent)
+        self.parent_path.write_text(json.dumps(header) + "\n")
+        with self.assertRaisesRegex(ValueError, "origin disagrees"):
+            self.start()
+
     def test_native_child_permission_ceiling_includes_ambient_tools(self):
         self.select()
         call = self.start()["hookSpecificOutput"]["updatedInput"]
@@ -455,7 +473,8 @@ class AdapterTests(unittest.TestCase):
 
     def test_native_validator_is_bound_to_parent_child_and_serial_slot(self):
         self.select()
-        adapter.remember_origin(dict(hook_event_name="UserPromptSubmit", cwd=str(self.project), session_id=self.parent_id))
+        adapter.remember_origin(dict(hook_event_name="UserPromptSubmit", cwd=str(self.project),
+                                     session_id=self.parent_id, transcript_path=str(self.parent_path)))
         target = "scrutiny-feature-reviewer"
         tool = dict(subagent_type=target, description="inspection", prompt="A harmless check.")
         event = dict(tool_name="Task", hook_event_name="PreToolUse", session_id=self.parent_id,
