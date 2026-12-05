@@ -192,13 +192,13 @@ def origin(path, scope, sid, *, learn=False, parent=None, transcript=None):
                         or header.get("callingSessionId") != parent
                         or bool(parent) != bool(header.get("callingToolUseId"))):
                     raise ValueError("Factory origin disagrees with its local session header")
-        if learn and parent:
-            child = str(native)
-            db.execute("CREATE TABLE IF NOT EXISTS transcripts (scope TEXT, sid TEXT, path TEXT, PRIMARY KEY (scope,sid))")
-            db.execute("INSERT OR IGNORE INTO transcripts VALUES (?,?,?)", (scope, sid, child))
-            saved = db.execute("SELECT path FROM transcripts WHERE scope=? AND sid=?", (scope, sid)).fetchone()
-            if saved[0] != child:
-                raise ValueError("conflicting native child transcript")
+            if parent:
+                child = str(native)
+                db.execute("CREATE TABLE IF NOT EXISTS transcripts (scope TEXT, sid TEXT, path TEXT, PRIMARY KEY (scope,sid))")
+                db.execute("INSERT OR IGNORE INTO transcripts VALUES (?,?,?)", (scope, sid, child))
+                saved = db.execute("SELECT path FROM transcripts WHERE scope=? AND sid=?", (scope, sid)).fetchone()
+                if saved[0] != child:
+                    raise ValueError("conflicting native child transcript")
         return row[0]
 
 

@@ -82,18 +82,23 @@ class AdapterTests(unittest.TestCase):
             self.task_ids[result["hookSpecificOutput"]["updatedInput"]["description"]] = use_id
         return result
 
-    def native_child(self, marker, *, title=None):
+    def native_child(self, marker, *, title=None, starts_early=False):
         record = self.store.inspect(marker.split("/")[1])
         selected = record["selected"]
         sid = str(uuid.uuid4())
         path = self.parent_path.with_name(sid + ".jsonl")
+        start_event = dict(hook_event_name="SessionStart", cwd=str(self.project), session_id=sid,
+                           calling_session_id=self.parent_id, transcript_path=str(path))
+        if starts_early:
+            self.assertFalse(path.exists())
+            adapter.remember_origin(start_event)
         path.write_text(json.dumps(dict(type="session_start", id=sid, cwd=str(self.project),
                                        callingSessionId=self.parent_id, callingToolUseId=self.task_ids[marker],
                                        title=title or selected["target"] + ": " + marker)) + "\n")
         lock = "openai" if selected["provider"] == "linked-chatgpt" else "generic-chat-completion-api"
         path.with_suffix(".settings.json").write_text(json.dumps(dict(model=selected["model"], providerLock=lock)))
-        adapter.remember_origin(dict(hook_event_name="SessionStart", cwd=str(self.project), session_id=sid,
-                                     calling_session_id=self.parent_id, transcript_path=str(path)))
+        if not starts_early:
+            adapter.remember_origin(start_event)
         return path
 
     def stop(self, marker, **fields):
@@ -453,6 +458,18 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(self.store.inspect(second.split("/")[1])["status"], "running")
         self.stop(first, task_error=None)
         self.assertEqual(self.store.inspect(first.split("/")[1])["status"], "finished")
+
+    def test_child_can_start_before_its_transcript_is_written(self):
+        self.select()
+        call = self.start("product-requirements")["hookSpecificOutput"]["updatedInput"]
+        marker = call["description"]
+        child = self.native_child(marker, starts_early=True)
+        event = dict(hook_event_name="PreToolUse", session_id=child.stem,
+                     transcript_path=str(child), cwd=str(self.project), tool_name="Read")
+        self.assertEqual(adapter.child_tool_guard(event), {})
+        self.assertEqual(self.stop(marker, task_error=None), {})
+        self.assertEqual(self.store.inspect(marker.split("/")[1])["status"], "finished")
+        self.assertFalse(self.store.active(self.scope))
 
     def test_native_stop_arrives_in_the_parent_and_verifies_the_distinct_child(self):
         self.select()
