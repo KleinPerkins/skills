@@ -73,8 +73,11 @@ The opt-in adapter validates the Factory-signed desktop Droid executable and its
 Factory includes skill loading and task-list tools in native droids. The plugin checks
 each routed child's tool call against its pinned role, including calls through Script.
 In Script mode it translates a single permitted native call with literal arguments
-into a fixed wrapper. General scripts and background waits are refused. Native
+into a fixed wrapper. ApplyPatch also accepts a single static multiline input.
+General scripts and background waits are refused. Native
 tool-mode compatibility must be qualified on the installed Factory version.
+Linked editing roles keep the v1 tool names. Their model inventory may supply
+ApplyPatch or the Create and Edit pair.
 Factory's root prompt and child start events establish the session's origin in private adapter state.
 Each native call must match that record, its session header and, for a routed child, the parent's assignment.
 Before dispatch, the adapter matches the original Task ID in the parent's local transcript and

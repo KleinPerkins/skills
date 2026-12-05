@@ -46,9 +46,8 @@ def permissions(tools):
 def native_tools(provider, actions):
     if provider not in {"linked-chatgpt", "lm-studio", "deepseek"}:
         raise ValueError("unknown Factory model binding")
-    edit_tools = {"linked-chatgpt": ["ApplyPatch"], "deepseek": ["Create", "Edit"]}
     return [tool for action, group in TOOLS.items() if action in actions
-            for tool in (edit_tools.get(provider, group) if action == "edit" else group)]
+            for tool in (["Create", "Edit"] if provider == "deepseek" and action == "edit" else group)]
 
 
 def product_droid(catalog, target):

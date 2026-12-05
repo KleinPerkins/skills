@@ -15,6 +15,20 @@ def native_runtime(run):
     return binary
 
 
+def literal_patch(script):
+    """Extract one static Factory Script input for a single ApplyPatch call."""
+    directive, _, body = script.strip().replace("\r\n", "\n").partition("\n")
+    match = re.fullmatch(r"// @input: ([a-zA-Z_][a-zA-Z0-9_]{0,31}) <<'([a-zA-Z0-9_]{1,32})'", directive)
+    if match is None:
+        return None
+    patch, delimiter, call = body.partition("\n" + match[2] + "\n")
+    expected = (r"\s*(?://[^\r\n]*\n\s*)*text\(\s*await\s+tools\.ApplyPatch"
+                r"\(\s*inputs\." + match[1] + r"\s*\)\s*\)\s*;?\s*")
+    if delimiter and patch and re.fullmatch(expected, call):
+        return patch + "\n"
+    return None
+
+
 def native_script_call(arguments, allowed):
     """Project one literal native tool call onto a fixed Factory Script template."""
     if not isinstance(arguments, dict) or set(arguments) != {"script"}:
@@ -22,6 +36,9 @@ def native_script_call(arguments, allowed):
     script = arguments["script"]
     if not isinstance(script, str) or len(script) > 128 * 1024:
         return None
+    if "ApplyPatch" in allowed and (patch := literal_patch(script)) is not None:
+        encoded = json.dumps(patch, ensure_ascii=True)
+        return {"script": f"text(await tools.ApplyPatch({encoded}))"}
     call = re.fullmatch(r"\s*(?://[^\r\n]*[\r\n]+\s*)*text\(\s*await\s+tools\.([A-Za-z]+)\((.*)\)\s*\)\s*;?\s*",
                         script, re.S)
     if not call or call[1] not in allowed:
@@ -31,12 +48,14 @@ def native_script_call(arguments, allowed):
     raw = re.sub(r'^\s*\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*:', r'{"\1":', call[2], count=1)
     try:
         values = json.loads(raw)
-        if not isinstance(values, dict):
+        if not isinstance(values, dict) and not (call[1] == "ApplyPatch" and isinstance(values, str)):
             return None
-        encoded = json.dumps(json.dumps(values, allow_nan=False, ensure_ascii=True))
+        encoded = json.dumps(values, allow_nan=False, ensure_ascii=True)
     except (ValueError, RecursionError):
         return None
-    return {"script": f"text(await tools.{call[1]}(JSON.parse({encoded})))"}
+    if isinstance(values, dict):
+        encoded = f"JSON.parse({json.dumps(encoded)})"
+    return {"script": f"text(await tools.{call[1]}({encoded}))"}
 
 
 LOCAL = {
@@ -102,9 +121,16 @@ def verify_inventory(droid, model, label, provider, permissions, run, inventorie
             raise ValueError("linked provider or model differs from the selected profile")
         inventories[model] = {m[1] for line in listing
                               if (m := re.fullmatch(r"\s*• ([^\s]+)(?: \(.+\))? - status: allowed", line))}
-    # This is the unfiltered model inventory. The droid declaration and native
-    # pre-call guard enforce the assignment's upper bound in the child session.
-    if not required <= inventories[model]:
+    available = inventories[model]
+    # Keep the v1 editing aliases in linked droids. Factory may expose the
+    # same file creation and editing capability as ApplyPatch instead.
+    if provider == "linked-chatgpt" and "edit" in permissions:
+        if "ApplyPatch" in available:
+            required.difference_update(("Create", "Edit"))
+        else:
+            required.discard("ApplyPatch")
+    # The declaration and call guard enforce the child session's upper bound.
+    if not required <= available:
         raise ValueError("linked model cannot apply the declared tool permissions")
 
 

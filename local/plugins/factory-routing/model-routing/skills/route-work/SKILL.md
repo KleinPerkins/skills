@@ -28,7 +28,7 @@ If a requested local model is unavailable, report the model and the failure. Wai
 These routes use a cloud orchestrator and classifier. Keep on-device-only assignments out of this route. Start them directly in a separate Factory session with the local LM Studio model selected before entering the task. Follow the operator’s sync and tool policy.
 
 For a project with an active portable fleet, use the product-routing context emitted
-by the hook. Submit a foreground native Task for the authorized specialist. The
+by the hook. Submit one native Task for the authorized specialist and wait for its report. The
 hook applies the scoped fleet and role charter. Select a cloud-enabled fleet only for work approved for its configured providers. If the operator selected the Codex fleet, implementation and review use linked ChatGPT. If the operator selected the local-first fleet, its cloud roles use DeepSeek and its local roles use LM Studio. For planning, requirements, user
 acceptance, delivery, or maintenance, request the matching `product-orchestration`,
 `product-requirements`, `product-acceptance`, `product-delivery`, or

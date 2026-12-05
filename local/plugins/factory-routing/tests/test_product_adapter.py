@@ -256,6 +256,23 @@ class AdapterTests(unittest.TestCase):
             self.select()
         self.assertEqual(self.store.selection(self.scope)["revision"], 1)
 
+    def test_linked_edit_roles_keep_v1_tools_and_accept_native_edit_alternatives(self):
+        droid = (self.root / "droids/codex-code.md").read_text()
+        tools = next(line for line in droid.splitlines() if line.startswith("tools: "))
+        self.assertTrue({"Create", "Edit", "ApplyPatch"} <= set(json.loads(tools.removeprefix("tools: "))))
+        model = "custom:chatgpt/gpt-6.2-sol"
+
+        def listing(*tools):
+            label = installer.factory_models.LINKED[model]
+            return "\n".join(["Available tools for " + label,
+                              *(f"  • {tool} - status: allowed" for tool in tools)])
+
+        for tools in (("ApplyPatch",), ("Create", "Edit")):
+            with self.subTest(tools=tools):
+                adapter.verify_linked("droid", model, ["edit"], self.settings, lambda _: listing(*tools))
+        with self.assertRaisesRegex(ValueError, "declared tool permissions"):
+            adapter.verify_linked("droid", model, ["edit"], self.settings, lambda _: listing("Read"))
+
     def test_wrong_linked_model_tools_or_local_shadow_refuse_admission(self):
         model = "custom:chatgpt/gpt-6-luna"
         for title, reason in (("GPT-6.2 Sol · ChatGPT", "model differs"), ("GPT-6 Luna · ChatGPT", "permissions")):
@@ -332,6 +349,16 @@ class AdapterTests(unittest.TestCase):
         settings.write_text(json.dumps(saved))
         self.stop(marker, task_error=None)
         self.assertFalse(self.store.active(self.scope))
+
+    def test_script_apply_patch_accepts_one_static_input(self):
+        patch = "*** Begin Patch\n*** Add File: canary.py\n+value = 2\n*** End Patch\n"
+        literal = {"script": f"text(await tools.ApplyPatch({json.dumps(patch)}))"}
+        heredoc = {"script": "// @input: patch <<'EOF'\n" + patch
+                   + "EOF\n// Apply the edit\ntext(await tools.ApplyPatch(inputs.patch))"}
+        self.assertEqual(adapter.native_script_call(literal, ["ApplyPatch"]), literal)
+        self.assertEqual(adapter.native_script_call(heredoc, ["ApplyPatch"]), literal)
+        self.assertIsNone(adapter.native_script_call(heredoc, ["Read"]))
+        self.assertIsNone(adapter.native_script_call(dict(script=heredoc["script"] + "\ntext(1)"), ["ApplyPatch"]))
 
     def test_script_only_child_gets_the_same_native_read_permissions(self):
         self.select()
