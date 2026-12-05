@@ -10,6 +10,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import uuid
 
 ROOT = Path(__file__).resolve().parent
@@ -17,7 +18,8 @@ sys.path.insert(0, str(ROOT))
 from factory_seed import CORE, PRODUCT_INTENTS, V1, baseline, default_selection, native_tools, product_droid
 from catalog import read_json, resolve, validate, validate_pair
 from factory_models import LOCAL, host_models, native_runtime, native_script_call, verify_deepseek, verify_linked
-from factory_sessions import PRODUCT_MARKER, check_validation, native_path, origin, session_header, validation_dispatch, verify_child_model, verify_return
+from factory_sessions import (PRODUCT_MARKER, check_validation, native_path, origin, record_dispatch,
+                              session_header, task_use_id, validation_dispatch, verify_child_model, verify_return)
 from routing import open_store, state_path
 
 
@@ -255,6 +257,7 @@ def prepare(store, event, tool, selection, project, root):
     # Preserve the native caller's permission ceiling and data destination.
     task = {"intent": intent, "complexity": complexity, "capabilities": native["capabilities"], "permissions": native["permissions"]}
     parent = session_key(event)
+    use_id = task_use_id(event["session_id"], event.get("transcript_path"), tool)
     request_key = hashlib.sha256(json.dumps([parent, target, complexity, prompt]).encode()).hexdigest()
     record = store.submit(selection["scope"], selection["definitions"], task,
                           request_key=request_key, assignment=parent + "-" + str(uuid.uuid4()))
@@ -282,6 +285,12 @@ def prepare(store, event, tool, selection, project, root):
                 raise ValueError(f"native candidate unavailable: {error}; {record['reason']}") from error
             continue
         marker = f"product/{token}/{record['attempt']}"
+        try:
+            record_dispatch(state_path().with_name("factory-session-origins.sqlite3"), record["scope"],
+                            event["session_id"], use_id, selected["target"], marker)
+        except (ValueError, OSError, sqlite3.Error):
+            store.abandon(token, record["attempt"])
+            raise
         body = (charter_text(record) + "\n" + PROGRESS_NOTICE
                 + "\nIn Factory Script mode, submit one permitted native call per message "
                 'using text(await tools.Tool({"key":"value"})) with literal JSON arguments.\n\nWork packet\n' + prompt)
@@ -334,18 +343,36 @@ def handle(event, root=ROOT):
     if target in {"scrutiny-feature-reviewer", "user-testing-flow-validator"}:
         if not selection:
             return {}
+        use_id = task_use_id(event["session_id"], event.get("transcript_path"), tool)
         marker = validation_dispatch(state_path().with_name("factory-session-origins.sqlite3"),
-                                     name, event["session_id"], tool)
+                                     name, event["session_id"], tool, use_id)
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                        "updatedInput": dict(tool, description=marker)}}
     return prepare(store, event, tool, selection, Path(event["cwd"]).resolve(), root) if selection else {}
 
 
+def export_catalog(catalog, path):
+    if path is None:
+        if any(row["provider"] == "lm-studio" and not row["model"].startswith("@model:")
+               for row in catalog["deployments"].values()):
+            raise ValueError("use --output to save a rendered Factory catalog in a private file")
+        return catalog
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix=".factory-catalog-") as directory:
+        temporary = Path(directory) / "catalog.json"
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as stream:
+            json.dump(catalog, stream, sort_keys=True)
+            stream.write("\n")
+        os.link(temporary, path)
+    return {"saved": True}
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     sub = cli.add_subparsers(dest="command", required=True)
-    migration = sub.add_parser("migrate-v1", help="print catalog from a v1 source or installed package")
+    migration = sub.add_parser("migrate-v1", help="export catalog from a v1 source or installed package")
     migration.add_argument("--plugin-root", type=Path, default=ROOT)
+    migration.add_argument("--output", type=Path, help="write a new private catalog file")
     activate = sub.add_parser("select", help="admit a catalog and activate the pair for this physical directory")
     activate.add_argument("project", type=Path)
     activate.add_argument("--catalog", type=Path)
@@ -358,7 +385,7 @@ def main():
     args = cli.parse_args()
     try:
         if args.command == "migrate-v1":
-            output = validate(baseline(args.plugin_root, CORE / "definitions"))
+            output = export_catalog(validate(baseline(args.plugin_root, CORE / "definitions")), args.output)
         elif args.command == "select":
             output = compact(select(open_store(), args.project.resolve(strict=True),
                                     read_json(args.catalog) if args.catalog else None,

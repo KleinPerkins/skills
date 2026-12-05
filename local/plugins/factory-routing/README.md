@@ -41,14 +41,14 @@ The [product-routing tool](../../tools/product-routing/README.md) owns the catal
 From the installed plugin's `model-routing` root (Factory's `DROID_PLUGIN_ROOT` inside a hook), use:
 
 ```sh
-python3 -I -B product_route.py migrate-v1
+python3 -I -B product_route.py migrate-v1 --output /absolute/private/catalog.json
 python3 -I -B product_route.py select /absolute/project/path --fleet factory-baseline@1 --router product-balanced@1
 python3 -I -B product_route.py select /absolute/project/path --fleet factory-codex@1
 python3 -I -B product_route.py select /absolute/project/path --fleet factory-local-first@1
 python3 -I -B product_route.py select /absolute/project/path --router product-simple@1
 ```
 
-`migrate-v1` reads the seven existing native model bindings and prints a catalog. Use `--plugin-root` to import a retained v1 installation. Keep catalogs containing machine-specific model IDs in private configuration. Use `select … --catalog <file> --fleet <ref> --router <ref>` to admit one. Selection is opt-in per physical project directory. Projects using v1 can continue without a selection.
+`migrate-v1` reads the seven existing native model bindings. Use `--plugin-root` to import a retained v1 installation. A rendered catalog that contains machine-specific model IDs requires `--output`. The command creates a private file at that path. Use `select … --catalog <file> --fleet <ref> --router <ref>` to admit one. Selection is opt-in per physical project directory. Projects using v1 can continue without a selection.
 
 The baseline keeps its linked ChatGPT and LM Studio assignments.
 Selecting `factory-codex@1` uses linked Luna, Terra, Sol and Astra for all portable role slots,
@@ -62,7 +62,7 @@ The selected fleet applies to portable role assignments. Factory's native sessio
 and Mission defaults are configured separately.
 
 An existing selection retains its saved catalog. To use the revised fleet definitions
-in an already-selected project, export the current installed catalog with `migrate-v1`
+in an already-selected project, export the current installed catalog with `migrate-v1 --output`
 and pass it as `--catalog` when selecting the fleet and router.
 
 An operator can change a fleet, router or supported setting in a private catalog.
@@ -77,8 +77,10 @@ into a fixed wrapper. General scripts and background waits are refused. Native
 tool-mode compatibility must be qualified on the installed Factory version.
 Factory's root prompt and child start events establish the session's origin in private adapter state.
 Each native call must match that record, its session header and, for a routed child, the parent's assignment.
-The adapter records the first routed target and assignment marker it observes for the child.
-Subsequent display title changes do not reassign the child or its result.
+Before dispatch, the adapter matches the original Task ID in the parent's local transcript and
+records the selected target and assignment marker for that ID. A child is matched using its
+parent and Task IDs. Display titles remain labels. The lookup keeps the matched ID and discards
+the Task input.
 The adapter checks the child's recorded model and provider before allowing a tool and again before accepting its returned result. This also covers children that only return text.
 Factory owns its built-in scrutiny and user-testing workers. In a selected project the adapter records each requested validator, binds the dispatch to one child of that parent, and releases the existing serial slot using the original call. The parent retains ownership of the Mission gate.
 Factory reports startup and child-stop hook errors as warnings. A missing origin blocks a routed tool call. A missing or mismatched completion leaves the assignment open for reconciliation.

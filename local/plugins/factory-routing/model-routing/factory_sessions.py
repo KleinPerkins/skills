@@ -16,7 +16,7 @@ PRODUCT_MARKER = re.compile(r"product/([a-f0-9]{24}-[a-f0-9-]{36})/([1-9][0-9]*)
 VALIDATION_MARKER = re.compile(r"factory-validation/[0-9a-f-]{36}")
 
 
-def validation_dispatch(path, scope, parent, tool):
+def validation_dispatch(path, scope, parent, tool, use_id):
     """Record a single-child dispatch for the Mission validation slot."""
     private_database(path)
     marker = "factory-validation/" + str(uuid.uuid4())
@@ -26,6 +26,7 @@ def validation_dispatch(path, scope, parent, tool):
         fingerprint = hashlib.sha256(json.dumps(tool, sort_keys=True).encode()).hexdigest()
         db.execute("INSERT INTO validators VALUES (?,?,?,?,NULL,0,?)",
                    (marker, scope, parent, tool["subagent_type"], fingerprint))
+        save_dispatch(db, scope, parent, use_id, tool["subagent_type"], marker)
     return marker
 
 
@@ -93,18 +94,53 @@ def native_file(path):
     return stream
 
 
-def pinned_dispatch(db, scope, sid, title):
-    """Remember the first routed target and marker, independent of later display titles."""
-    db.execute("CREATE TABLE IF NOT EXISTS child_dispatch (scope TEXT, sid TEXT, target TEXT, marker TEXT, "
-               "PRIMARY KEY (scope,sid))")
-    if isinstance(title, str):
-        target, _, marker = title.partition(": ")
-        target = target.lower()
-        if (re.fullmatch(r"[a-z][a-z0-9-]{0,79}", target)
-                and (PRODUCT_MARKER.fullmatch(marker) or VALIDATION_MARKER.fullmatch(marker))):
-            db.execute("INSERT OR IGNORE INTO child_dispatch VALUES (?,?,?,?)", (scope, sid, target, marker))
-    return db.execute("SELECT target,marker FROM child_dispatch WHERE scope=? AND sid=?",
-                      (scope, sid)).fetchone() or ("", "")
+def task_use_id(parent, transcript, tool):
+    """Match Factory's original Task input in the latest local call record."""
+    with native_file(native_path(parent, transcript)) as stream:
+        end = stream.seek(0, os.SEEK_END)
+        start = stream.seek(max(0, end - 2 * 1024 * 1024))
+        tail = stream.read(end - start)
+    lines = tail.splitlines()
+    for line in reversed(lines[1:] if start else lines):
+        try:
+            row = json.loads(line)
+        except (ValueError, UnicodeError):
+            continue
+        if not isinstance(row, dict) or row.get("type") != "message":
+            continue
+        message = row.get("message")
+        if not isinstance(message, dict) or message.get("role") != "assistant":
+            continue
+        content = message.get("content")
+        if not isinstance(content, list):
+            continue
+        tasks = [item for item in content if isinstance(item, dict)
+                 and item.get("type") == "tool_use" and item.get("name") == "Task"]
+        if tasks:
+            matches = [item.get("id") for item in tasks if item.get("input") == tool]
+            if len(matches) == 1 and isinstance(matches[0], str) and 0 < len(matches[0]) <= 256:
+                return matches[0]
+            break
+    raise ValueError("expected one matching Task in the latest Factory launch record")
+
+
+def read_dispatch(db, scope, parent, use_id):
+    db.execute("CREATE TABLE IF NOT EXISTS task_dispatches (scope TEXT, parent TEXT, use_id TEXT, "
+               "target TEXT, marker TEXT, PRIMARY KEY (scope,parent,use_id))")
+    return db.execute("SELECT target,marker FROM task_dispatches WHERE scope=? AND parent=? AND use_id=?",
+                      (scope, parent, use_id)).fetchone()
+
+
+def save_dispatch(db, scope, parent, use_id, target, marker):
+    if read_dispatch(db, scope, parent, use_id) is not None:
+        raise ValueError("Factory Task already has a routing dispatch")
+    db.execute("INSERT INTO task_dispatches VALUES (?,?,?,?,?)", (scope, parent, use_id, target, marker))
+
+
+def record_dispatch(path, scope, parent, use_id, target, marker):
+    private_database(path)
+    with closing(sqlite3.connect(path, timeout=5)) as db, db:
+        save_dispatch(db, scope, parent, use_id, target, marker)
 
 
 def read_pinned_header(db, scope, sid, stream):
@@ -120,8 +156,8 @@ def read_pinned_header(db, scope, sid, stream):
     saved = db.execute("SELECT digest FROM session_headers WHERE scope=? AND sid=?", (scope, sid)).fetchone()
     if saved[0] != digest:
         raise ValueError("native session identity changed after registration")
-    header["dispatch"] = (pinned_dispatch(db, scope, sid, header.get("title"))
-                          if header.get("callingSessionId") else ("", ""))
+    dispatch = read_dispatch(db, scope, header.get("callingSessionId"), header.get("callingToolUseId"))
+    header["dispatch"] = dispatch or ("", "")
     return header
 
 

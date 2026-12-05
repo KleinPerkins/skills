@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -57,25 +58,37 @@ class AdapterTests(unittest.TestCase):
         self.store = adapter.open_store()
         self.catalog = adapter.baseline(self.root)
         self.scope = adapter.scope(self.project)
+        self.task_ids = {}
 
     def select(self, catalog=None, fleet="factory-baseline@1", router="product-balanced@1"):
         return adapter.select(self.store, self.project, catalog or self.catalog, fleet, router, None, self.root)
 
+    def record_task(self, tool):
+        use_id = str(uuid.uuid4())
+        item = dict(type="tool_use", id=use_id, name="Task", input=tool)
+        with self.parent_path.open("a") as stream:
+            stream.write(json.dumps(dict(type="message", message=dict(role="assistant", content=[item]))) + "\n")
+        return use_id
+
     def start(self, target="routing-classifier"):
         adapter.remember_origin(dict(hook_event_name="UserPromptSubmit", cwd=str(self.project), session_id=self.parent_id))
-        return adapter.handle({"tool_name": "Task", "hook_event_name": "PreToolUse", "session_id": self.parent_id,
-                               "transcript_path": str(self.parent_path),
-                               "cwd": str(self.project), "tool_input": {"subagent_type": target,
-                               "description": "brief", "prompt": "A generic bounded task with clear checks."}}, self.root)
+        tool = dict(subagent_type=target, description="brief", prompt="A generic bounded task with clear checks.")
+        use_id = self.record_task(tool)
+        result = adapter.handle(dict(tool_name="Task", hook_event_name="PreToolUse", session_id=self.parent_id,
+                                     transcript_path=str(self.parent_path), cwd=str(self.project), tool_input=tool),
+                                self.root)
+        if result:
+            self.task_ids[result["hookSpecificOutput"]["updatedInput"]["description"]] = use_id
+        return result
 
-    def native_child(self, marker):
+    def native_child(self, marker, *, title=None):
         record = self.store.inspect(marker.split("/")[1])
         selected = record["selected"]
         sid = str(uuid.uuid4())
         path = self.parent_path.with_name(sid + ".jsonl")
         path.write_text(json.dumps(dict(type="session_start", id=sid, cwd=str(self.project),
-                                       callingSessionId=self.parent_id, callingToolUseId="native-task",
-                                       title=selected["target"] + ": " + marker)) + "\n")
+                                       callingSessionId=self.parent_id, callingToolUseId=self.task_ids[marker],
+                                       title=title or selected["target"] + ": " + marker)) + "\n")
         lock = "openai" if selected["provider"] == "linked-chatgpt" else "generic-chat-completion-api"
         path.with_suffix(".settings.json").write_text(json.dumps(dict(model=selected["model"], providerLock=lock)))
         adapter.remember_origin(dict(hook_event_name="SessionStart", cwd=str(self.project), session_id=sid,
@@ -88,6 +101,21 @@ class AdapterTests(unittest.TestCase):
         fields.setdefault("task_result", "Returned evidence")
         return adapter.handle(dict(hook_event_name="SubagentStop", session_id=self.parent_id, cwd=str(self.project),
                                    task_name=marker, **fields), self.root)
+
+    def test_rendered_catalog_requires_and_creates_a_private_output_file(self):
+        command = [sys.executable, "-I", "-B", str(self.root / "product_route.py"), "migrate-v1"]
+        refused = subprocess.run(command, capture_output=True, text=True)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("--output", refused.stderr)
+        self.assertEqual(refused.stdout, "")
+        output = self.project / "catalog.json"
+        written = subprocess.run(command + ["--output", str(output)], capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(written.stdout), {"saved": True})
+        self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(json.loads(output.read_bytes()), self.catalog)
+        refused = subprocess.run(command + ["--output", str(output)], capture_output=True, text=True)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertEqual(json.loads(output.read_bytes()), self.catalog)
 
     def test_unselected_project_uses_existing_native_path(self):
         self.assertEqual(self.start(), {})
@@ -247,7 +275,8 @@ class AdapterTests(unittest.TestCase):
         path.parent.mkdir(parents=True)
         event = dict(hook_event_name="PreToolUse", session_id=sid, transcript_path=str(path), cwd=str(self.project))
         header = dict(type="session_start", id=sid, cwd=str(self.project), callingSessionId=self.parent_id,
-                      callingToolUseId="native-task", title="Routing-classifier: " + call["description"])
+                      callingToolUseId=self.task_ids[call["description"]],
+                      title="Routing-classifier: " + call["description"])
         def write():
             path.write_text(json.dumps(header) + "\n" + "non-header content need not even parse")
         write()
@@ -338,9 +367,9 @@ class AdapterTests(unittest.TestCase):
         self.select()
         first = self.start("product-requirements")["hookSpecificOutput"]["updatedInput"]["description"]
         second = self.start("routing-architecture")["hookSpecificOutput"]["updatedInput"]["description"]
-        path = self.native_child(first)
+        path = self.native_child(first, title="Routing-architecture: " + second)
         header = json.loads(path.read_bytes())
-        header["title"] = "Routing-architecture: " + second
+        header["title"] = "Changed display title after registration"
         replacement = path.with_suffix(".replacement")
         replacement.write_text(json.dumps(header) + "\n")
         replacement.replace(path)
@@ -391,6 +420,7 @@ class AdapterTests(unittest.TestCase):
         spec.loader.exec_module(serial)
         self.enterContext(patch.object(serial, "slot_path", return_value=self.project / "slot"))
         self.assertIsNone(serial.handle(event))
+        use_id = self.record_task(tool)
         changed = adapter.handle(event, self.root)["hookSpecificOutput"]["updatedInput"]
         self.assertEqual(changed["prompt"], tool["prompt"])
         marker = changed["description"]
@@ -399,7 +429,8 @@ class AdapterTests(unittest.TestCase):
             sid = str(uuid.uuid4())
             path = self.parent_path.with_name(sid + ".jsonl")
             path.write_text(json.dumps(dict(type="session_start", id=sid, cwd=str(self.project),
-                                           callingSessionId=self.parent_id, callingToolUseId="native-task",
+                                           callingSessionId=self.parent_id,
+                                           callingToolUseId=use_id if description == marker else "unassigned-tool",
                                            title=target + ": " + description)) + "\n")
             adapter.remember_origin(dict(hook_event_name="SessionStart", cwd=str(self.project), session_id=sid,
                                          calling_session_id=self.parent_id, transcript_path=str(path)))
