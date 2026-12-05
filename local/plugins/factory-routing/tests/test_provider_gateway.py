@@ -119,6 +119,10 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(entry["baseUrl"], "http://127.0.0.1:39261/v1")
         self.assertNotIn("apiKey", entry)
         self.assertIn("provider-gateway.py credential", entry["apiKeyHelper"])
+        for request_id in (entry["id"], entry["model"]):
+            packet = {**self.packet, "model": request_id}
+            self.assertEqual(gateway.provider_packet(packet, gateway.ROUTE_MODEL)["model"], "gpt-5.3-codex")
+            self.assertEqual(gateway.provider_packet(packet, "deepseek-flash")["model"], "deepseek-flash")
 
 
 if __name__ == "__main__":

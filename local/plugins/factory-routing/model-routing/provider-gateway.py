@@ -28,6 +28,7 @@ STATE = Path.home() / ".local/share/factory-routing/gateway"
 REVISION = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 MAX_BYTES = 32 * 1024 * 1024
 ROUTE_MODEL = "gpt-5.3-codex"
+ROUTE_ID = "custom:routing-codex-first"
 PROVIDERS = {
     "codex": ("https://api.openai.com/v1/responses", ROUTE_MODEL, "dev.factory-routing.openai"),
     "deepseek": ("https://api.deepseek.com/responses", "deepseek-flash", "dev.factory-routing.deepseek"),
@@ -66,7 +67,7 @@ def error(status, message):
 
 
 def provider_packet(packet, model):
-    if not isinstance(packet, dict) or packet.get("model") != ROUTE_MODEL:
+    if not isinstance(packet, dict) or packet.get("model") not in (ROUTE_MODEL, ROUTE_ID):
         raise InvalidPacket("Expected the Codex-first model")
     if any(packet.get(field) for field in ("previous_response_id", "conversation", "background", "store")):
         raise InvalidPacket("Expected a self-contained Responses request")

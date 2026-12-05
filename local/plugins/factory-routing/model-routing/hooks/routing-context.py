@@ -168,16 +168,16 @@ def cloud_context(user_dir, project):
 
 def context_for(event, user_dir):
     profile = selected_profile(event.get("cwd"), user_dir)
-    if profile == "codex-deepseek":
-        if CLOUD_EXCLUSION.search(event["prompt"]):
-            raise ValueError("This assignment excludes cloud inference. Select the baseline routing profile first.")
-        routing = cloud_context(user_dir, Path(event["cwd"]).resolve())
-        native = "Check the profile's native Mission model selections before starting features."
-    else:
-        routing = BASELINE_CONTEXT
-        native = "Preserve Mission model defaults."
-    return "\n\n".join((COMMON_CONTEXT, MISSION_CONTEXT.format(model_selection=native),
-                        WORKSTREAM_CONTEXT, routing))
+    if profile == "baseline":
+        mission = MISSION_CONTEXT.format(model_selection="Preserve Mission model defaults.")
+        return "\n\n".join((COMMON_CONTEXT, mission, WORKSTREAM_CONTEXT, BASELINE_CONTEXT))
+    if CLOUD_EXCLUSION.search(event["prompt"]):
+        raise ValueError("This assignment excludes cloud inference. Select the baseline routing profile first.")
+    mission = MISSION_CONTEXT.format(
+        model_selection="Check the profile's native Mission model selections before starting features."
+    )
+    return "\n\n".join((COMMON_CONTEXT, mission, WORKSTREAM_CONTEXT,
+                        cloud_context(user_dir, Path(event["cwd"]).resolve())))
 
 
 def requested_work(prompt):
