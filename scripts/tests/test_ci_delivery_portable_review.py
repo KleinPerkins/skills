@@ -32,6 +32,12 @@ def finding(severity):
             'consequence': 'The example is confusing', 'acceptance': 'Run the empty-input test'}
 
 
+def action():
+    return {'id': 'empty-input', 'remaining_gap': 'calc([]) prints the nonempty-input hint',
+            'proposed_change': 'Print the documented message when the list is empty',
+            'acceptance': 'Call calc([]) and assert stdout is the documented empty-input message'}
+
+
 def report(severity=None, coverage='complete', resolutions=None):
     return {'coverage': coverage, 'summary': 'Inspected the patch',
             'findings': [finding(severity)] if severity else [], 'resolutions': resolutions or []}
@@ -60,12 +66,14 @@ class ReviewContractTests(unittest.TestCase):
                 'canary': ' '.join(key.with_suffix('.pub').read_text().split()[:2])}})
             current = target()
             review = record(report('P3'), current)
+            review['p3_actions'] = [action()]
             signed = contract.sign_record(review, 'canary', key, 1)
             verified = comment(signed, 1)
             now = datetime.now(timezone.utc)
             result, _ = contract.choose_record([verified], current, now, runner.creation.OWNER_ID, keys=keys)
             self.assertEqual(result, review)
             for invalid in (comment(review, 1), comment(signed, 2),
+                            comment(dict(signed, record=dict(review, p3_actions=[])), 1),
                             comment(dict(signed, record=dict(review, route='other')), 1)):
                 with self.assertRaises(contract.Invalid):
                     contract.choose_record([invalid], current, now, runner.creation.OWNER_ID, keys=keys)
@@ -192,6 +200,25 @@ class ReviewContractTests(unittest.TestCase):
 
 
 class ReviewRunnerTests(unittest.TestCase):
+    def test_p3_assessment_submits_exact_packet_and_omits_unconfirmed_findings(self):
+        packet = {'tuple': target(), 'untrusted_candidate_diff': 'exact change'}
+        proposals = [finding('P3'), dict(finding('P3'), id='already-works',
+                     observed='The existing test passes', expected='The test should pass')]
+        route = {'kind': 'local-socket', 'timeout': 600}
+        progress = Mock()
+        with patch.object(runner, 'invoke', return_value=({'actions': [action()]}, b'')) as invoke:
+            self.assertEqual(runner.assess_p3(route, packet, proposals, progress), [action()])
+            self.assertEqual(invoke.call_args.args[:3], (dict(route, timeout=180),
+                             dict(packet, p3_proposals=proposals), runner.P3_TRIAGE))
+            self.assertIs(invoke.call_args.kwargs['schema'], contract.P3_ACTION_SCHEMA)
+        for response in ({'actions': []}, {'actions': [dict(action(), id='unreviewed')]},
+                         {'actions': [action(), action()]}, {'actions': [dict(action(), acceptance='')]}):
+            with self.subTest(response=response), patch.object(runner, 'invoke', return_value=(response, b'')):
+                self.assertEqual(runner.assess_p3(route, packet, proposals, progress), [])
+        with patch.object(runner, 'invoke', side_effect=OSError('provider body')):
+            self.assertEqual(runner.assess_p3(route, packet, proposals, progress), [])
+        progress.assert_called_with('p3_assessment_unavailable', reason='OSError')
+
     def test_freeze_reads_policy_from_base(self):
         base_enrollment = json.loads((SCRIPTS.parent / '.github' / 'review-enrollments.json').read_bytes())
         policy = json.dumps(dict(base_enrollment, portable_review='v2')).encode()
@@ -340,15 +367,31 @@ class P3IssuesTests(unittest.TestCase):
         api = Mock()
         api.request.side_effect = [{'number': 2}, {'number': 42}, {'number': 2}]
         approved = record(report('P3'))
-        with patch.object(followups, 'approved_record', return_value=approved),                 patch.object(followups, 'permalink', return_value='https://example.invalid/blob/a/calc.py#L2'):
+        approved['p3'].append(dict(finding('P3'), id='already-works'))
+        approved['p3_actions'] = [action()]
+        with patch.object(followups, 'approved_record', return_value=approved), \
+             patch.object(followups, 'permalink', return_value='https://example.invalid/blob/a/calc.py#L2'):
             api.pages.return_value = []
             self.assertEqual(followups.file_issues(api, 2), 1)
             body = api.request.call_args.args[2]['body']
-            self.assertIn('Run the empty-input test', body)
+            self.assertIn(action()['acceptance'], body)
+            self.assertIn(action()['proposed_change'], body)
             self.assertIn('When it happens', body)
             self.assertIn('calc.py#L2', body)
             api.pages.return_value = [{'body': body, 'state': 'closed'}]
             self.assertEqual(followups.file_issues(api, 2), 0)
+
+    def test_no_issue_without_assessment_or_merged_line_link(self):
+        api = Mock()
+        api.pages.return_value = []
+        approved = record(report('P3'))
+        with patch.object(followups, 'approved_record', return_value=approved), \
+             patch.object(followups, 'permalink', return_value=None):
+            self.assertEqual(followups.file_issues(api, 2), 0)
+            api.pages.assert_not_called()
+            approved['p3_actions'] = [action()]
+            self.assertEqual(followups.file_issues(api, 2), 0)
+        self.assertTrue(all(len(call.args) == 1 for call in api.request.call_args_list))
 
 
 if __name__ == '__main__':

@@ -16,8 +16,16 @@ findings permits the author to mark the pull request ready. The Reviewer App
 verifies the signed record, current revision, repository controls, and required
 CI before approval and native squash. If a GitHub check blocks squash,
 repeat App admission when the block clears so the App checks the current
-signed review and exact CI again. Actionable P3 findings can be reconciled
-as issues by the protected, serialized follow-up workflow after activation.
+signed review and exact CI again.
+
+For a passing review with P3 findings, the broker requests a separate fresh
+assessment against the exact candidate. It signs only follow-up actions that
+identify a confirmed gap, a change to make, and a check that distinguishes
+current behavior from the fix. A missing or unusable assessment does not block
+readiness or merge. The protected, serialized workflow files only confirmed
+actions from the App-approved signed record with a line link in the merged
+code. Historical findings without this assessment are retained in their review
+records. They do not create issues.
 
 ## Activation evidence
 
