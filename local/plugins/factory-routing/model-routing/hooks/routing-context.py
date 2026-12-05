@@ -4,6 +4,7 @@
 import json
 from pathlib import Path
 import re
+import shlex
 import sys
 
 
@@ -132,41 +133,34 @@ def configured_models(settings):
 
 
 def cloud_context(user_dir, project):
-    profile_path = Path(__file__).resolve().parents[1] / "codex-deepseek.json"
-    profile = read_json(profile_path)
+    plugin = Path(__file__).resolve().parents[1]
+    profile = read_json(plugin / "codex-deepseek.json")
+    model = profile["model"]
+    model_id = model["id"]
+    helper = shlex.join(("/usr/bin/python3", "-I", "-B", str(plugin / "provider-gateway.py"), "credential"))
     names = ("settings.json", "settings.local.json")
     personal_settings = [factory_settings(user_dir / name) for name in names]
     project_settings = [factory_settings(project / ".factory" / name) for name in names]
-    personal = configured_models(personal_settings)
-    project_models = configured_models(project_settings)
-    for expected in profile["models"].values():
-        model_id = expected["id"]
-        if any(row.get("id") == model_id for row in project_models):
-            raise ValueError(f"Remove the project override for {model_id} and use the personal registration")
-        rows = [row for row in personal if row.get("id") == model_id]
-        if len(rows) != 1 or any(
-            rows[0].get(key) != expected[key] for key in ("model", "provider", "baseUrl")
-        ) or not (rows[0].get("apiKey") or rows[0].get("apiKeyHelper")):
-            raise ValueError(f"Configure one direct custom model for {model_id} in Factory Settings")
-    primary, fallback = next(iter(profile["modelFallbacks"].items()))
-    for settings in (*personal_settings, *project_settings):
-        mapping = settings.get("modelFallbacks", {})
-        if (primary in mapping and mapping[primary] != fallback) or fallback in mapping:
-            raise ValueError(f"Keep only the cloud profile fallback from {primary} to {fallback}")
-    if not any(settings.get("modelFallbacks", {}).get(primary) == fallback for settings in personal_settings):
-        raise ValueError(f"Set the personal Factory modelFallbacks mapping from {primary} to {fallback}")
+    if any(row.get("id") == model_id for row in configured_models(project_settings)):
+        raise ValueError(f"Use the personal Factory registration for {model_id}")
+    rows = [row for row in configured_models(personal_settings) if row.get("id") == model_id]
+    if (len(rows) != 1 or any(rows[0].get(key) != value for key, value in model.items())
+            or rows[0].get("apiKeyHelper") != helper or rows[0].get("apiKey")
+            or rows[0].get("extraHeaders") or rows[0].get("extraArgs") or rows[0].get("useInRouter")):
+        raise ValueError(f"Register the installed Codex-first gateway as {model_id} in Factory Settings")
+    if any(model_id in settings.get("modelFallbacks", {}) for settings in (*personal_settings, *project_settings)):
+        raise ValueError(f"Remove the Factory fallback mapping for {model_id}; the local gateway owns failover")
     native = ", ".join(profile["native"])
-    roles = "\n".join(f"- {droid} → {droid}-fallback" for droid in profile["roles"])
+    roles = "\n".join(f"- {droid}" for droid in profile["roles"])
     return (
-        "Routing profile: codex-deepseek. Pass this profile name and these model assignments "
-        "to each spawned agent, Mission feature and validator handoff. Start every role "
-        "with OpenAI Codex under the operator's API key. DeepSeek is the sole provider fallback. "
-        "Confirm Factory's native actor selections before dispatching. Use the paired fallback "
-        "droid only after a confirmed Codex provider failure, if Factory has not already used "
-        "DeepSeek and the failed run's state is accounted for. Report the actual model and "
-        "trigger. Keep any recovery inside the selected Factory mode and preserve its approvals.\n"
-        f"Native roles ({native}): {primary} first, {fallback} only for provider failure.\n"
-        f"Specialist droids ({primary} first, paired {fallback} retry):\n{roles}\n"
+        "Routing profile: codex-deepseek. Carry this profile and the gateway model "
+        "into each Mission feature, native validator, and Workstream agent. Select it "
+        "for every native actor before dispatch. For each request the gateway tries "
+        "OpenAI Codex first, then DeepSeek on an eligible provider failure. "
+        "Keep the gateway model through recovery. If both providers fail, report the "
+        "blocker and preserve any partial work. Use no other model or provider.\n"
+        f"Native roles ({native}): {model_id}.\n"
+        f"Specialist droids ({model_id}):\n{roles}\n"
         "For classification, call routing-cloud-classifier with generic role and complexity signals. "
         "Run independent candidate review with routing-cloud-review. Read route-work for the workflow."
     )

@@ -87,6 +87,21 @@
           "local/tools/private-distribution/install.sh",
           "--check"
         ]
+      },
+      {
+        "id": "factory-routing",
+        "argv": [
+          "python3",
+          "-B",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "local/plugins/factory-routing/tests",
+          "-p",
+          "test_*.py",
+          "-v"
+        ]
       }
     ]
   },

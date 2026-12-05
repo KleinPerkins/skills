@@ -100,11 +100,10 @@ def payload(source, models):
             instructions = "\n".join(line for line in instructions.split("\n")
                                     if "`routing-cloud-code` only" not in line)
             instructions = instructions.replace(" An ordinary local job can queue.", "")
-        for droid, model in ((name, "codex"), (f"{name}-fallback", "flash")):
-            model_id = profile["models"][model]["id"]
-            metadata = frontmatter.replace(f'name: "{template}"', f'name: "{droid}"')
-            metadata = re.sub(r'^model: .+$', f'model: "{model_id}"', metadata, flags=re.M)
-            files[f"model-routing/droids/{droid}.md"] = f"---{metadata}---{instructions}".encode()
+        model_id = profile["model"]["id"]
+        frontmatter = frontmatter.replace(f'name: "{template}"', f'name: "{name}"')
+        frontmatter = re.sub(r'^model: .+$', f'model: "{model_id}"', frontmatter, flags=re.M)
+        files[f"model-routing/droids/{name}.md"] = f"---{frontmatter}---{instructions}".encode()
     return files
 
 

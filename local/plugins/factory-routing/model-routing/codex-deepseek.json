@@ -1,27 +1,11 @@
 {
-  "models": {
-    "codex": {
-      "id": "custom:routing-openai-codex",
-      "displayName": "OpenAI API · GPT-5.3-Codex",
-      "model": "gpt-5.3-codex",
-      "provider": "openai",
-      "baseUrl": "https://api.openai.com/v1",
-      "apiKey": "${OPENAI_API_KEY}"
-    },
-    "flash": {
-      "id": "custom:routing-deepseek-flash",
-      "displayName": "DeepSeek API · V4.1 Flash",
-      "model": "deepseek-flash",
-      "provider": "generic-chat-completion-api",
-      "baseUrl": "https://api.deepseek.com",
-      "apiKey": "${DEEPSEEK_API_KEY}",
-      "noImageSupport": false,
-      "extraArgs": {
-        "thinking": {
-          "type": "disabled"
-        }
-      }
-    }
+  "model": {
+    "id": "custom:routing-codex-first",
+    "displayName": "Codex first · DeepSeek fallback",
+    "model": "gpt-5.3-codex",
+    "provider": "openai",
+    "baseUrl": "http://127.0.0.1:39261/v1",
+    "apiKeyHelperTtlMs": 60000
   },
   "roles": {
     "routing-cloud-classifier": "routing-classifier",
@@ -37,8 +21,5 @@
     "workstream-agent",
     "mission-worker",
     "mission-validator"
-  ],
-  "modelFallbacks": {
-    "custom:routing-openai-codex": "custom:routing-deepseek-flash"
-  }
+  ]
 }

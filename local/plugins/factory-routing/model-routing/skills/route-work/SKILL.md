@@ -10,28 +10,19 @@ in the routing hook or the parent handoff, use the baseline. For a
 `codex-deepseek` assignment, carry the profile name and its explicit model IDs into
 each Mission feature, validator handoff, and regular Workstream agent. Apply the
 same planning, approval, separation of writers, exact-candidate review and
-handoff steps as the baseline. Start every native actor and specialist with
-the profile's OpenAI Codex model. Before dispatch, check the native actor
-selections supplied by the operator or launcher against the profile. If the
-profile or selections are missing on a cloud handoff, stop and report which
-binding is missing. Keep Factory's native Mission gates, including one
-validation Task at a time.
+handoff steps as the baseline. Select the profile's **Codex first · DeepSeek
+fallback** gateway model for every native actor. Use the cloud droid names the
+profile supplies. Before dispatch, check the native actor selections supplied
+by the operator or launcher. If the profile or selections are missing on a
+cloud handoff, report the missing binding. Keep Factory's native Mission gates,
+including one validation Task at a time.
 
-The Factory `modelFallbacks` setting can select the profile's DeepSeek
-custom model when Codex is unavailable. When a delegated Task returns a
-confirmed Codex provider error and Factory has not already used DeepSeek,
-verify that the original attempt is finished. Inspect any partial work and
-identify a safe starting point. Retry that same packet once through its
-paired `-fallback` droid. If the first attempt is still running, its state
-is uncertain, or the fallback fails, report the blocker to the orchestrator.
-Follow normal review, tool permission, and input checks throughout. Report
-the actual model and the reason for every provider switch.
-
-When a native Mission or Workstream actor terminates on a provider error that
-Factory does not recover itself, use Factory's native retry or resume controls
-with the DeepSeek custom model for the affected actor. Preserve the approved
-plan and recover from the latest verified handoff. If the orchestrator cannot
-make a model call, the operator selects the fallback in Factory before resuming.
+The same gateway tries Codex first for every inference call. It automatically
+tries DeepSeek on eligible provider failures before handing the response back
+to Factory. Resume or retry through the same gateway when Factory requests
+recovery. If it reports both providers unavailable, preserve completed work
+and report the blocker. Follow the usual review, permission, and evidence
+checks throughout.
 
 ## Baseline profile
 

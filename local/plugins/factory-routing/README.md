@@ -21,21 +21,24 @@ it can recover through Factory's normal validator retry.
 
 ## OpenAI and DeepSeek profile
 
-1. Add the two [custom model definitions](model-routing/codex-deepseek.json) in
-   Factory Settings → Custom Models. Use the objects under `models` and keep their
-   IDs. Factory supports environment references and credential helpers. Supply
-   your own credentials with a Factory-supported method on this Mac. Add this
-   entry to `modelFallbacks` in your personal Factory settings:
+1. Store both API keys in the macOS login Keychain for your macOS account.
+   These commands prompt for each key without putting it in the command line:
 
-   ```json
-   {
-     "modelFallbacks": {
-       "custom:routing-openai-codex": "custom:routing-deepseek-flash"
-     }
-   }
+   ```sh
+   security add-generic-password -U -a "$(id -un)" -s dev.factory-routing.openai -w
+   security add-generic-password -U -a "$(id -un)" -s dev.factory-routing.deepseek -w
    ```
-2. In `~/.factory/routing-profiles.json`, map each selected project directory's
-   physical absolute path to `codex-deepseek`. Example for a disposable project:
+
+2. From the installed plugin directory, run
+   `/usr/bin/python3 -I -B provider-gateway.py model-config`. Add its output as
+   one entry in Factory's personal Custom Models settings. Use the help
+   command from the same package revision as the installed hook. The
+   credential helper starts a private listener on `127.0.0.1:39261` and
+   returns a local token to Factory. The listener reads the provider keys from
+   Keychain when needed.
+
+3. In `~/.factory/routing-profiles.json`, map each selected physical project
+   directory to `codex-deepseek`. For example:
 
    ```json
    {
@@ -43,27 +46,25 @@ it can recover through Factory's normal validator retry.
    }
    ```
 
-   The choice applies to the exact directory Factory reports for the session.
-   Add a separate selection for a linked worktree if it has a different root.
-   A directory with no selection uses the baseline. Change a selection between
-   runs.
-3. Before launching a cloud assignment, select **OpenAI API · GPT-5.3-Codex**
-   for the Mission orchestrator, worker, and validator or the Workstream
-   orchestrator and agent. Factory's prompt hook supplies specialist routing
-   context. The native model selectors control the actors Factory starts.
+   The choice applies to the exact directory Factory reports. Add a separate
+   selection for a linked worktree if it has a different root. Directories
+   without a selection use the baseline.
 
-Every role starts with Codex. DeepSeek V4.1 Flash is the sole fallback. Factory's
-`modelFallbacks` setting handles model unavailability it recognizes. A delegated
-Task that returns a Codex provider error can be retried once using its paired
-DeepSeek droid after accounting for any partial work. If Factory stops a native
-actor on an unrecovered provider error, select **DeepSeek API · V4.1 Flash** for
-that actor and resume from the latest verified handoff.
+4. Select **Codex first · DeepSeek fallback** for the Mission orchestrator,
+   worker, and validator or for the Workstream orchestrator and agent. The
+   routing plugin pins its own specialists to the same model.
 
-After selecting the profile, submit an ordinary assignment. The prompt hook
-checks the custom model IDs, provider types, direct endpoints, and fallback
-mapping before letting the assignment proceed. Validate actual actor and
-specialist models in a disposable Mission and Workstream, including a
-confirmed Codex provider failure and DeepSeek recovery.
+Every model request starts on OpenAI Codex. The loopback gateway automatically
+tries DeepSeek V4.1 Flash after an eligible provider error, even when the
+orchestrator's call fails. If both providers are unavailable, Factory receives
+an explicit error. The gateway buffers the response until a terminal event
+before making output or tool calls visible to Factory. It records provider
+names and statuses in `~/.local/share/factory-routing/gateway/outcomes.jsonl`.
+
+Verify healthy Codex routing and DeepSeek recovery using disposable Mission
+and Workstream assignments. Check the gateway outcome and that Factory
+receives the result and continues with its normal approval and validation
+controls.
 
 ## Installation
 
