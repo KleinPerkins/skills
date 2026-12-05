@@ -66,6 +66,7 @@
         "scripts/tests/test_ci_delivery_create_review_pr.py",
         "scripts/tests/test_ci_delivery_dispatch.py",
         "scripts/tests/test_ci_delivery_local_review.py",
+        "scripts/tests/test_ci_delivery_portable_review.py",
         "scripts/tests/test_ci_delivery_reviewer_app.py"
       ],
       "timeout_seconds": 1800
