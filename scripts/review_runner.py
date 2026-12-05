@@ -33,6 +33,20 @@ legacy = load('local_review')
 creation = load('create_review_pr')
 require = contract.require
 MAX_INPUT = legacy.MAX_INPUT
+SAFE_REPORT_DIAGNOSTICS = frozenset({
+    'duplicate JSON field',
+    'invalid coverage or summary',
+    'invalid finding fields',
+    'invalid finding ID',
+    'invalid finding list',
+    'invalid finding path',
+    'invalid finding resolution',
+    'invalid finding severity or line',
+    'invalid report fields',
+    'local model did not complete a no-tool report',
+    'missing actionable finding evidence',
+    'unknown resolution',
+})
 
 
 def status_log(root, **event):
@@ -168,6 +182,10 @@ def invoke(route, packet, instructions, progress, *, schema=contract.REPORT_SCHE
     data = contract.canonical({'instructions': instructions, 'packet': packet, 'response_schema': schema})
     require(len(data) <= MAX_INPUT, 'review packet exceeds limit')
     if route['kind'] in ('local', 'local-socket'):
+        if schema is contract.REPORT_SCHEMA:
+            schema = contract.local_report_schema()
+            if not (packet.get('prior_blockers') or packet.get('prior_p3')):
+                schema['properties']['resolutions']['maxItems'] = 0
         body = contract.canonical({'model': route['model'], 'stream': False,
                 'response_format': {'type': 'json_schema', 'json_schema': {
                     'name': 'dev_review', 'strict': True, 'schema': schema}},
@@ -376,7 +394,8 @@ def capture(api, root, repo, name, number, routes, context, *, signing=None, exp
         raise
     for route in routes:
         attempt = uuid.uuid4().hex
-        progress = lambda stage: status_log(root, attempt=attempt, route=route['name'], stage=stage)
+        def progress(stage, **details):
+            status_log(root, attempt=attempt, route=route['name'], stage=stage, **details)
         started = contract.utc()
         progress('dispatch')
         try:
@@ -385,8 +404,12 @@ def capture(api, root, repo, name, number, routes, context, *, signing=None, exp
             contract.validate_report(report)
             require({row['id'] for row in report['resolutions']}
                     <= {row['id'] for row in packet['prior_blockers'] + packet['prior_p3']}, 'unknown resolution')
-        except (ValueError, OSError, KeyError, TypeError, http.client.HTTPException, legacy.CaptureError, subprocess.SubprocessError):
-            progress('failed_to_return_a_usable_report')
+        except (ValueError, OSError, KeyError, TypeError, http.client.HTTPException,
+                legacy.CaptureError, subprocess.SubprocessError) as error:
+            reason = type(error).__name__
+            if type(error) is contract.Invalid and str(error) in SAFE_REPORT_DIAGNOSTICS:
+                reason = str(error)
+            progress('failed_to_return_a_usable_report', reason=reason)
             if route is not routes[-1]:
                 progress('trying_fallback')
             continue
