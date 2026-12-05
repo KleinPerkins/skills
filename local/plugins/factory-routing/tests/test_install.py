@@ -111,6 +111,14 @@ print(json.dumps(dict(revision=sys.argv[6],
         refused = subprocess.run(direct, cwd=primary, env=env, capture_output=True, text=True, timeout=10)
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn("selected published Skills main revision", refused.stderr)
+        git("remote", "set-url", "origin", "https://example.invalid/fixture/skills.git")
+        refused = subprocess.run(install, cwd=primary, env=env, capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("requires the public Skills checkout", refused.stdout + refused.stderr)
+        direct[direct.index("--revision") + 1] = revision
+        refused = subprocess.run(direct, cwd=primary, env=env, capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("requires the public Skills checkout", refused.stderr)
 
     def test_refuses_a_remote_endpoint_with_a_local_model_label(self):
         label = routing.LOCAL["routing-local-simple-code"]
