@@ -68,7 +68,21 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual([item[1] for item in attempts], ["Bearer fixture-openai", "Bearer fixture-deepseek"])
         self.assertEqual([item[2]["model"] for item in attempts], [gateway.ROUTE_MODEL, "deepseek-flash"])
         self.assertEqual(attempts[0][2]["input"], self.packet["input"])
-        self.assertEqual(attempts[1][2]["input"], [self.packet["input"][i] for i in (0, 2, 3)])
+        self.assertEqual(attempts[1][2]["input"], [
+            {**self.packet["input"][0], "type": "message"}, *self.packet["input"][2:]
+        ])
+
+    def test_deepseek_uses_a_portable_responses_packet(self):
+        packet = {**self.packet, "prompt_cache_key": "codex-only",
+                  "reasoning": {"effort": "xhigh", "summary": "auto"},
+                  "tools": [{"type": "function", "name": "Check", "parameters": {"type": "object"}}]}
+        request = gateway.provider_packet(packet, "deepseek-flash")
+        self.assertNotIn("prompt_cache_key", request)
+        self.assertEqual(request["reasoning"], {"effort": "max"})
+        self.assertEqual(request["tools"], packet["tools"])
+        self.assertTrue(request["stream"])
+        with self.assertRaises(gateway.InvalidPacket):
+            gateway.provider_packet({**packet, "tools": [{"type": "file_search"}]}, "deepseek-flash")
 
     def test_partial_provider_stream_is_discarded_before_failover(self):
         partial = b'data: {"type":"response.output_text.delta","delta":"incomplete"}\n\n'

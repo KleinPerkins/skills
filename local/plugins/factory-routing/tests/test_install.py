@@ -46,12 +46,13 @@ class RoutingTests(unittest.TestCase):
         self.assertFalse(routing.configured_local_model([row], label))
         self.assertFalse(any("routing-cloud-code" in name for name in routing.payload(ROOT, {})))
 
-    def run_hook(self, prompt, event="UserPromptSubmit", *, home=None, cwd=None):
+    def run_hook(self, prompt, event="UserPromptSubmit", *, home=None, cwd=None, session="fixture-session"):
         hook = ROOT / "model-routing/hooks/routing-context.py"
         home = home or Path(self.enterContext(TemporaryDirectory()))
         return json.loads(subprocess.check_output(
             [sys.executable, "-I", "-B", hook],
-            input=json.dumps({"hook_event_name": event, "prompt": prompt, "cwd": str(cwd or home)}).encode(),
+            input=json.dumps({"hook_event_name": event, "prompt": prompt, "cwd": str(cwd or home),
+                              "session_id": session}).encode(),
             env={**os.environ, "HOME": str(home)}, timeout=5,
         ))
 
@@ -74,13 +75,18 @@ class RoutingTests(unittest.TestCase):
     def test_cloud_profile_is_scoped_to_the_selected_project(self):
         home, work, settings, profile = self.cloud_fixture()
         settings.write_text(json.dumps({"customModels": [self.gateway_entry(profile)]}))
-        event = self.run_hook("Implement a tiny helper.", home=home, cwd=work)
+        event = self.run_hook("Use Codex-first cloud routing for this session. Implement a tiny helper.",
+                              home=home, cwd=work)
         context = event["hookSpecificOutput"]["additionalContext"]
         for name in profile["roles"]:
             self.assertIn(name, context)
         self.assertIn("orchestrator, workstream-agent, mission-worker, mission-validator", context)
         self.assertIn("custom:routing-codex-first", context)
         self.assertIn("DeepSeek on an eligible provider failure", context)
+        follow_up = self.run_hook("Implement another helper.", home=home, cwd=work)
+        self.assertIn("hookSpecificOutput", follow_up)
+        different_session = self.run_hook("Implement another helper.", home=home, cwd=work, session="new-session")
+        self.assertEqual(different_session["decision"], "block")
         baseline = self.run_hook("Implement a tiny helper.", home=home)
         baseline_context = baseline["hookSpecificOutput"]["additionalContext"]
         self.assertIn("explicit operator consent", baseline_context)

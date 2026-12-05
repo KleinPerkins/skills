@@ -52,7 +52,10 @@ it can recover through Factory's normal validator retry.
 
 4. Select **Codex first · DeepSeek fallback** for the Mission orchestrator,
    worker, and validator or for the Workstream orchestrator and agent. The
-   routing plugin pins its own specialists to the same model.
+   routing plugin pins its own specialists to the same model. Begin a new cloud
+   session with **Use Codex-first cloud routing for this session.** followed by
+   the assignment. This opts in the selected session. Ordinary follow-up
+   assignments in that session use the same routing.
 
 Every model request starts on OpenAI Codex. The loopback gateway automatically
 tries DeepSeek V4.1 Flash after an eligible provider error, even when the

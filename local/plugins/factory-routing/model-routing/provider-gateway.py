@@ -37,6 +37,10 @@ RECOVERABLE_HTTP = {401, 403, 404, 408, 429}
 RECOVERABLE_EVENTS = {"server_error", "internal_error", "overloaded", "rate_limit_exceeded",
                       "insufficient_quota", "timeout", "model_not_found"}
 POLICY_ERRORS = {"content_filter", "content_policy_violation", "safety_violation"}
+DEEPSEEK_FIELDS = {"model", "input", "instructions", "stream", "temperature", "top_p",
+                   "max_output_tokens", "tools", "tool_choice", "reasoning", "text"}
+DEEPSEEK_ITEMS = {"message", "function_call", "function_call_output", "custom_tool_call",
+                  "custom_tool_call_output", "tool_search_call", "tool_search_output"}
 
 
 class ProviderUnavailable(Exception):
@@ -82,6 +86,48 @@ def provider_packet(packet, model):
         outgoing["input"] = [item for item in packet["input"]
                              if not isinstance(item, dict) or item.get("type") != "reasoning"
                              or (model == ROUTE_MODEL and item.get("encrypted_content"))]
+    if model == "deepseek-flash":
+        return deepseek_packet(outgoing)
+    return outgoing
+
+
+def deepseek_packet(packet):
+    outgoing = {key: value for key, value in packet.items() if key in DEEPSEEK_FIELDS}
+    if isinstance(outgoing.get("input"), list):
+        history = []
+        for item in outgoing["input"]:
+            if not isinstance(item, dict):
+                raise InvalidPacket("DeepSeek requires structured Responses history")
+            kind = item.get("type", "message" if "role" in item else None)
+            if not isinstance(kind, str) or kind not in DEEPSEEK_ITEMS:
+                raise InvalidPacket("DeepSeek cannot replay this Responses history item")
+            parts = item.get("content", item.get("output"))
+            if isinstance(parts, list) and any(
+                not isinstance(part, dict) or part.get("type") not in ("input_text", "output_text", "input_image")
+                or part.get("file_id")
+                for part in parts
+            ):
+                raise InvalidPacket("DeepSeek requires portable text and inline images")
+            history.append({**item, "type": kind})
+        outgoing["input"] = history
+    tools = outgoing.get("tools", [])
+    if not isinstance(tools, list):
+        raise InvalidPacket("DeepSeek requires a Responses tool list")
+    for tool in tools:
+        if not isinstance(tool, dict) or not (
+            tool.get("type") == "function"
+            or (tool.get("type") == "custom" and tool.get("name") == "apply_patch")
+        ):
+            raise InvalidPacket("DeepSeek cannot preserve this Responses tool definition")
+    reasoning = outgoing.get("reasoning")
+    if isinstance(reasoning, dict):
+        effort = reasoning.get("effort")
+        if effort in ("low", "high", "max", "none"):
+            outgoing["reasoning"] = {"effort": effort}
+        elif effort in ("medium", "xhigh"):
+            outgoing["reasoning"] = {"effort": {"medium": "high", "xhigh": "max"}[effort]}
+        else:
+            outgoing.pop("reasoning")
     return outgoing
 
 
@@ -109,9 +155,10 @@ def read_stream(response):
             if event_type in ("response.completed", "response.incomplete"):
                 return b"".join(chunks)
             if event_type in ("response.failed", "error"):
-                response_data = event.get("response") or {}
-                failure = response_data.get("error") or event
-                if failure.get("code") in RECOVERABLE_EVENTS:
+                response_data = event.get("response")
+                failure = response_data.get("error") if isinstance(response_data, dict) else event
+                code = failure.get("code") if isinstance(failure, dict) else None
+                if isinstance(code, str) and code in RECOVERABLE_EVENTS:
                     raise ProviderUnavailable("provider failure event")
                 raise InvalidPacket("Provider declined the Responses request")
 

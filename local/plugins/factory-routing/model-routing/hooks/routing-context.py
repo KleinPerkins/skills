@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Attach routing context to a submitted work request without running any tools."""
 
+import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shlex
+import stat
 import sys
 
 
@@ -96,6 +99,7 @@ CLOUD_EXCLUSION = re.compile(
     r"(?:do not|don't|never) (?:use|send|route to) (?:the )?(?:cloud|OpenAI|DeepSeek))\b",
     re.IGNORECASE,
 )
+CLOUD_ACTIVATION = "Use Codex-first cloud routing for this session."
 
 
 def read_json(path):
@@ -108,7 +112,8 @@ def selected_profile(cwd, user_dir):
     except FileNotFoundError:
         return "baseline"
     if not isinstance(selections, dict) or any(
-        not Path(root).is_absolute() or profile not in ("baseline", "codex-deepseek")
+        not isinstance(root, str) or not Path(root).is_absolute()
+        or not isinstance(profile, str) or profile not in ("baseline", "codex-deepseek")
         for root, profile in selections.items()
     ):
         raise ValueError("routing-profiles.json must map absolute project roots to routing profile names")
@@ -173,11 +178,44 @@ def context_for(event, user_dir):
         return "\n\n".join((COMMON_CONTEXT, mission, WORKSTREAM_CONTEXT, BASELINE_CONTEXT))
     if CLOUD_EXCLUSION.search(event["prompt"]):
         raise ValueError("This assignment excludes cloud inference. Select the baseline routing profile first.")
+    project = Path(event["cwd"]).resolve()
+    context = cloud_context(user_dir, project)
+    require_cloud_choice(event, user_dir, project)
     mission = MISSION_CONTEXT.format(
         model_selection="Check the profile's native Mission model selections before starting features."
     )
-    return "\n\n".join((COMMON_CONTEXT, mission, WORKSTREAM_CONTEXT,
-                        cloud_context(user_dir, Path(event["cwd"]).resolve())))
+    return "\n\n".join((COMMON_CONTEXT, mission, WORKSTREAM_CONTEXT, context))
+
+
+def require_cloud_choice(event, user_dir, project):
+    """The project opts in to availability; an operator starts each cloud session."""
+    session = event.get("session_id")
+    if not isinstance(session, str) or not session.strip():
+        raise ValueError("Factory did not supply a session identity for the cloud profile")
+    marker = hashlib.sha256(f"{project}\0{session}".encode()).hexdigest()
+    directory = user_dir / "routing-session-opt-ins"
+    record = directory / marker
+    activating = event["prompt"].lstrip().startswith(CLOUD_ACTIVATION)
+    if activating:
+        directory.mkdir(mode=0o700, exist_ok=True)
+    try:
+        info = directory.lstat()
+    except FileNotFoundError:
+        raise ValueError(f"Start this cloud session explicitly with: {CLOUD_ACTIVATION} Then give the assignment.") from None
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError("Factory routing opt-ins must reside in a private directory")
+    if activating:
+        try:
+            descriptor = os.open(record, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+            os.close(descriptor)
+        except FileExistsError:
+            pass
+    try:
+        info = record.lstat()
+    except FileNotFoundError:
+        raise ValueError(f"Start this cloud session explicitly with: {CLOUD_ACTIVATION} Then give the assignment.") from None
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError("Invalid Factory routing session opt-in")
 
 
 def requested_work(prompt):
@@ -195,6 +233,9 @@ def requested_work(prompt):
 
 def work_prompt(prompt):
     if isinstance(prompt, str):
+        prompt = prompt.lstrip()
+        if prompt.startswith(CLOUD_ACTIVATION):
+            return prompt[len(CLOUD_ACTIVATION):].lstrip()
         match = re.fullmatch(r"\s*/route-work\s+(.+)", prompt, flags=re.S)
         if match:
             return match[1]
