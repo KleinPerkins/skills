@@ -42,5 +42,24 @@
   },
   "repository_names": [
     "KleinPerkins/skills"
+  ],
+  "portable_review": "v2",
+  "portable_review_signers": {
+    "skills-20261205": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN+xvIodYO3iSaNi8j032QlXSh8alCaKXhSU6aggBnp0"
+  },
+  "portable_review_tag_writer": 6075957,
+  "portable_review_tag_ruleset": 28828567,
+  "portable_review_tag_ruleset_revision": "2026-12-05T10:56:59.919-08:00",
+  "portable_review_context": [
+    "bootstrap.sh",
+    "local/plugins/factory-routing/install.sh",
+    "local/plugins/factory-routing/install.py",
+    "local/plugins/factory-routing/model-routing/droids/routing-architecture.md",
+    "local/plugins/factory-routing/model-routing/droids/routing-classifier.md",
+    "local/plugins/factory-routing/model-routing/droids/routing-design.md",
+    "local/plugins/factory-routing/model-routing/droids/routing-local-complex-code.md",
+    "local/plugins/factory-routing/model-routing/droids/routing-local-flint.md",
+    "local/plugins/factory-routing/model-routing/droids/routing-local-review.md",
+    "local/plugins/factory-routing/model-routing/droids/routing-local-simple-code.md"
   ]
 }
