@@ -944,7 +944,7 @@ with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
         self.assertEqual(set(checkout),{'uses','with'})
         self.assertEqual(checkout['uses'],self.CHECKOUT)
         self.assertEqual(checkout['with'],{'ref':'${{ github.workflow_sha }}','persist-credentials':False,
-            'sparse-checkout':'scripts/reviewer_app.py\n.github/review-enrollments.json\nscripts/verify.py\n.github/ci-contract.json\n.github/test-shards.json\n','sparse-checkout-cone-mode':False})
+            'sparse-checkout':'scripts/reviewer_app.py\nscripts/review_contract.py\n.github/review-enrollments.json\nscripts/verify.py\n.github/ci-contract.json\n.github/test-shards.json\n','sparse-checkout-cone-mode':False})
         self.assertEqual(set(target)-{'name'},{'id','if','run'})
         self.assertEqual(target['id'],'target');self.condition(target['if'],self.RECEIPT)
         resolver=target['run'].splitlines()
