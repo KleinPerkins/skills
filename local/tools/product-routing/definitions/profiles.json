@@ -323,5 +323,330 @@
       "harness": {},
       "environment": {}
     }
+  },
+  "codex-code@1": {
+    "role": "implementation@1",
+    "deployment": "codex-sol@1",
+    "harness": "routing-local-simple-code@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-code",
+    "capabilities": [
+      "implement"
+    ],
+    "permissions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-complex-code@1": {
+    "role": "implementation@1",
+    "deployment": "codex-astra@1",
+    "harness": "routing-local-complex-code@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-complex-code",
+    "capabilities": [
+      "implement"
+    ],
+    "permissions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-review@1": {
+    "role": "technical-review@1",
+    "deployment": "codex-astra@1",
+    "harness": "routing-local-review@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-review",
+    "capabilities": [
+      "review"
+    ],
+    "permissions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-maintenance@1": {
+    "role": "maintenance-feedback@1",
+    "deployment": "codex-sol@1",
+    "harness": "product-maintenance@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-maintenance",
+    "capabilities": [
+      "product-maintenance"
+    ],
+    "permissions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-delivery@1": {
+    "role": "release-delivery@1",
+    "deployment": "codex-sol@1",
+    "harness": "product-delivery@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-delivery",
+    "capabilities": [
+      "product-delivery"
+    ],
+    "permissions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-tooling@1": {
+    "role": "maintenance-feedback@1",
+    "deployment": "codex-sol@1",
+    "harness": "routing-local-flint@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-tooling",
+    "capabilities": [
+      "maintain"
+    ],
+    "permissions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "deepseek-classifier@1": {
+    "role": "task-assessment@1",
+    "deployment": "deepseek-flash@1",
+    "harness": "routing-classifier@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "deepseek-classifier",
+    "capabilities": [
+      "classify"
+    ],
+    "permissions": [
+      "respond"
+    ],
+    "supports": {
+      "role": [
+        "report_style"
+      ],
+      "deployment": [],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "deepseek-design@1": {
+    "role": "product-design@1",
+    "deployment": "deepseek-pro@1",
+    "harness": "routing-design@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "deepseek-design",
+    "capabilities": [
+      "design"
+    ],
+    "permissions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "deepseek-architecture@1": {
+    "role": "investigation-architecture@1",
+    "deployment": "deepseek-pro@1",
+    "harness": "routing-architecture@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "deepseek-architecture",
+    "capabilities": [
+      "architecture"
+    ],
+    "permissions": [
+      "edit",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "deepseek-orchestration@1": {
+    "role": "orchestration@1",
+    "deployment": "deepseek-pro@1",
+    "harness": "product-orchestration@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "deepseek-orchestration",
+    "capabilities": [
+      "product-orchestration"
+    ],
+    "permissions": [
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "deepseek-requirements@1": {
+    "role": "requirements-acceptance@1",
+    "deployment": "deepseek-pro@1",
+    "harness": "product-requirements@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "deepseek-requirements",
+    "capabilities": [
+      "product-requirements"
+    ],
+    "permissions": [
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "deepseek-acceptance@1": {
+    "role": "user-facing-acceptance@1",
+    "deployment": "deepseek-pro@1",
+    "harness": "product-acceptance@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "deepseek-acceptance",
+    "capabilities": [
+      "product-acceptance"
+    ],
+    "permissions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
   }
 }

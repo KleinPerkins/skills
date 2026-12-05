@@ -69,5 +69,45 @@
       "product-orchestration"
     ],
     "settings": {}
+  },
+  "codex-sol@1": {
+    "provider": "linked-chatgpt",
+    "model": "custom:chatgpt/gpt-6.2-sol",
+    "capabilities": [
+      "implement",
+      "maintain",
+      "product-delivery",
+      "product-maintenance"
+    ],
+    "settings": {}
+  },
+  "codex-astra@1": {
+    "provider": "linked-chatgpt",
+    "model": "custom:chatgpt/gpt-6.2-astra",
+    "capabilities": [
+      "implement",
+      "review"
+    ],
+    "settings": {}
+  },
+  "deepseek-flash@1": {
+    "provider": "deepseek",
+    "model": "custom:DeepSeek-V4.1-Flash-0",
+    "capabilities": [
+      "classify"
+    ],
+    "settings": {}
+  },
+  "deepseek-pro@1": {
+    "provider": "deepseek",
+    "model": "custom:DeepSeek-V4-Pro-0",
+    "capabilities": [
+      "architecture",
+      "design",
+      "product-acceptance",
+      "product-orchestration",
+      "product-requirements"
+    ],
+    "settings": {}
   }
 }

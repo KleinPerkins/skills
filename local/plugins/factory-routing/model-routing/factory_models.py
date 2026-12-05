@@ -65,7 +65,34 @@ def verify_linked(droid, model, permissions, settings, run, inventories=None):
         raise ValueError("custom model shadows the linked account binding")
     # Linked models expose file editing as ApplyPatch. Native access during a
     # real task can be narrower than this read-only capability inventory.
-    required = set(native_tools("linked-chatgpt", permissions))
+    verify_inventory(droid, model, label, "linked-chatgpt", permissions, run, inventories)
+
+
+DEEPSEEK = {
+    "custom:DeepSeek-V4-Pro-0": ("DeepSeek V4 Pro", "deepseek-v4-pro"),
+    "custom:DeepSeek-V4.1-Flash-0": ("DeepSeek V4.1 Flash", "deepseek-flash"),
+}
+
+
+def verify_deepseek(droid, model, permissions, settings, run, inventories):
+    if model not in DEEPSEEK:
+        raise ValueError("unqualified DeepSeek deployment")
+    label, upstream = DEEPSEEK[model]
+    rows = [row for row in json.loads(settings.read_bytes()).get("customModels", [])
+            if isinstance(row, dict) and row.get("displayName") == label]
+    if len(rows) != 1:
+        raise ValueError("Factory requires one configured DeepSeek model for " + label)
+    entry = rows[0]
+    endpoint = urlsplit(entry.get("baseUrl", ""))
+    if (entry.get("model") != upstream or entry.get("provider") != "generic-chat-completion-api"
+            or endpoint.scheme != "https" or endpoint.netloc != "api.deepseek.com"
+            or endpoint.path.rstrip("/") not in ("", "/v1") or endpoint.query or endpoint.fragment):
+        raise ValueError("Factory DeepSeek model or endpoint differs from the selected profile")
+    verify_inventory(droid, model, label, "deepseek", permissions, run, inventories)
+
+
+def verify_inventory(droid, model, label, provider, permissions, run, inventories):
+    required = set(native_tools(provider, permissions))
     if inventories is None:
         inventories = {}
     if model not in inventories:

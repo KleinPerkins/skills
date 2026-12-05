@@ -74,7 +74,7 @@ def payload(source, models):
     catalog = factory_seed.baseline(source, core / "definitions")
     for target, model in models.items():
         catalog["deployments"][target + "@1"]["model"] = model
-    for target in factory_seed.PRODUCT_INTENTS:
+    for target in sorted(factory_seed.generated_targets(catalog)):
         files[f"model-routing/droids/{target}.md"] = factory_seed.product_droid(catalog, target)
     return files
 

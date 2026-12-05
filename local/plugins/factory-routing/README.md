@@ -43,11 +43,25 @@ From the installed plugin's `model-routing` root (Factory's `DROID_PLUGIN_ROOT` 
 ```sh
 python3 -I -B product_route.py migrate-v1
 python3 -I -B product_route.py select /absolute/project/path --fleet factory-baseline@1 --router product-balanced@1
+python3 -I -B product_route.py select /absolute/project/path --fleet factory-codex@1
 python3 -I -B product_route.py select /absolute/project/path --fleet factory-local-first@1
 python3 -I -B product_route.py select /absolute/project/path --router product-simple@1
 ```
 
 `migrate-v1` reads the seven existing native model bindings and prints a catalog. Use `--plugin-root` to import a retained v1 installation. Keep catalogs containing machine-specific model IDs in private configuration. Use `select … --catalog <file> --fleet <ref> --router <ref>` to admit one. Selection is opt-in per physical project directory. Projects using v1 can continue without a selection.
+
+The baseline keeps its linked ChatGPT and LM Studio assignments.
+Selecting `factory-codex@1` uses linked Luna, Terra, Sol and Astra for all portable role slots,
+including coding and review. Selecting `factory-local-first@1` keeps the local
+implementation, review, delivery, maintenance and tooling profiles. It uses
+DeepSeek V4.1 Flash for classification and DeepSeek V4 Pro for its other cloud slots.
+Configure the two DeepSeek custom models in Factory before selecting that fleet.
+The selected fleet applies to portable role assignments. Factory's native session
+and Mission defaults are configured separately.
+
+An existing selection retains its saved catalog. To use the revised fleet definitions
+in an already-selected project, export the current installed catalog with `migrate-v1`
+and pass it as `--catalog` when selecting the fleet and router.
 
 An operator can change a fleet, router or supported setting in a private catalog.
 The Factory adapter checks each selected role charter against its installed release.

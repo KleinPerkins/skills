@@ -44,10 +44,11 @@ def permissions(tools):
 
 
 def native_tools(provider, actions):
-    if provider not in {"linked-chatgpt", "lm-studio"}:
+    if provider not in {"linked-chatgpt", "lm-studio", "deepseek"}:
         raise ValueError("unknown Factory model binding")
+    edit_tools = {"linked-chatgpt": ["ApplyPatch"], "deepseek": ["Create", "Edit"]}
     return [tool for action, group in TOOLS.items() if action in actions
-            for tool in (["ApplyPatch"] if provider == "linked-chatgpt" and action == "edit" else group)]
+            for tool in (edit_tools.get(provider, group) if action == "edit" else group)]
 
 
 def product_droid(catalog, target):
@@ -97,7 +98,11 @@ def _definition(root, name):
     return json.loads((root / (name + ".json")).read_text(), object_pairs_hook=_unique_object)
 
 
-def read_v1(plugin_root):
+def generated_targets(catalog):
+    return {profile["target"] for profile in catalog["profiles"].values()} - V1.keys()
+
+
+def read_v1(plugin_root, generated=PRODUCT_INTENTS.keys()):
     """Read only the closed frontmatter subset the supported v1 package emits."""
     root = Path(plugin_root)
     droids = root / "model-routing" / "droids"
@@ -106,7 +111,7 @@ def read_v1(plugin_root):
     if not droids.is_dir():
         raise ValueError("expected the Factory routing package or model-routing root")
     paths = sorted(droids.glob("*.md"))
-    if {p.stem for p in paths} not in (set(V1), set(V1) | set(PRODUCT_INTENTS)):
+    if {p.stem for p in paths} not in (set(V1), set(V1) | set(generated)):
         raise ValueError("unsupported v1 droid roster")
     result = {}
     for path in paths:
@@ -153,11 +158,10 @@ def read_v1(plugin_root):
 
 def baseline(plugin_root, definitions_dir=None):
     """Migrate the real source/rendered v1 configuration without contacting Factory."""
-    v1 = read_v1(plugin_root)
     definitions = Path(definitions_dir) if definitions_dir is not None else DEFINITIONS
     from catalog import load_definitions
     catalog = load_definitions(definitions)
-    for target, fields in v1.items():
+    for target, fields in read_v1(plugin_root, generated_targets(catalog)).items():
         profile = catalog["profiles"][target + "@1"]
         deployment = catalog["deployments"][profile["deployment"]]
         if (profile["target"] != target or set(profile["permissions"]) != permissions(fields["tools"])

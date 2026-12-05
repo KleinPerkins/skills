@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from factory_seed import CORE, PRODUCT_INTENTS, V1, baseline, default_selection, native_tools, product_droid
 from catalog import read_json, resolve, validate, validate_pair
-from factory_models import LOCAL, host_models, native_runtime, native_script_call, verify_linked
+from factory_models import LOCAL, host_models, native_runtime, native_script_call, verify_deepseek, verify_linked
 from factory_sessions import check_validation, native_path, origin, session_header, validation_dispatch, verify_child_model, verify_return
 from routing import open_store, state_path
 
@@ -45,10 +45,10 @@ def verify_bindings(catalog, members, plugin_root, project):
         raise ValueError("selected local deployment is unqualified")
     aliases = host_models(droid, Path.home() / ".factory/settings.json", cli_output,
                           sorted(local_targets)) if local_targets else {}
-    linked = {}
+    inventories = {}
     for profile in profiles:
         target = profile["target"]
-        if target not in V1 and target not in PRODUCT_INTENTS:
+        if target + "@1" not in known["profiles"]:
             raise ValueError("selected profile requires an unsupported native droid")
         expected = resolve(known, target + "@1")
         if catalog["roles"][profile["role"]] != known["roles"].get(profile["role"]):
@@ -62,14 +62,15 @@ def verify_bindings(catalog, members, plugin_root, project):
                 or set(profile["settings"]["role"]) - {"report_style"}
                 or profile["settings"]["role"].get("report_style", "evidence") not in ("evidence", "brief")):
             raise ValueError(f"Factory cannot apply the requested model, charter, permissions or settings for {target}")
-        if target in PRODUCT_INTENTS and (plugin_root / "droids" / (target + ".md")).read_bytes() != product_droid(known, target):
+        if target not in V1 and (plugin_root / "droids" / (target + ".md")).read_bytes() != product_droid(known, target):
             raise ValueError(f"rendered droid differs from the admitted product role for {target}")
         if expected["provider"] == "lm-studio":
             if aliases.get(profile["deployment"].split("@")[0]) != profile["model"]:
                 raise ValueError(f"local model is unavailable for {target}")
         else:
-            verify_linked(droid, profile["model"], profile["permissions"],
-                          Path.home() / ".factory/settings.json", cli_output, linked)
+            verify_provider = {"linked-chatgpt": verify_linked, "deepseek": verify_deepseek}[expected["provider"]]
+            verify_provider(droid, profile["model"], profile["permissions"],
+                            Path.home() / ".factory/settings.json", cli_output, inventories)
         # A workspace or personal droid may shadow a packaged native target.
         for parent in (project, *project.parents, Path.home()):
             shadow = parent / ".factory/droids" / (target + ".md")
@@ -125,7 +126,8 @@ def context(directory):
     if not selection:
         return None
     rules = selection["definitions"]["routers"][selection["router"]]["rules"]
-    return ("Product routing is active for this project. Preserve native Mission approval, workers and "
+    return (f"Product routing is active for this project with fleet {selection['fleet']}. "
+            "Preserve native Mission approval, workers and "
             "validation, the Workstream regular-agent handoff, privacy limits and operator authority. "
             "The portable hook resolves each specialist Task using the active fleet. Use the matching product droid or a v1 droid for "
             "its usual job. To declare complexity, start its prompt with 'Product intent: <matching intent> "
@@ -240,9 +242,15 @@ def prepare(store, event, tool, selection, project, root):
         selected = record["selected"]
         try:
             verify_bindings(catalog, [selected["profile"]], root, project)
-            if native["provider"] != selected["provider"]:
-                raise ValueError("native request cannot change between on-device and cloud inference")
-            if (selected["target"] == "routing-classifier") != (target == "routing-classifier"):
+            fleet = record["selection"]["fleet"]
+            explicitly_selected = (
+                (fleet == "factory-codex@1" and selected["provider"] == "linked-chatgpt")
+                or (fleet == "factory-local-first@1" and native["provider"] == "linked-chatgpt"
+                    and selected["provider"] == "deepseek")
+            )
+            if native["provider"] != selected["provider"] and not explicitly_selected:
+                raise ValueError("changing the native model provider requires explicit fleet selection")
+            if (selected["role"] == "task-assessment@1") != (target == "routing-classifier"):
                 raise ValueError("classifier accepts generic routing signals only")
         except (ValueError, OSError, subprocess.SubprocessError) as error:
             # Nothing has been dispatched yet. Only pre-admitted fleet members may

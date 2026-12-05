@@ -147,7 +147,8 @@ def verify_child_model(path, selected):
         raise ValueError("missing native child model settings")
     with native_file(settings) as stream:
         saved = json.load(stream)
-    locks = {"linked-chatgpt": "openai", "lm-studio": "generic-chat-completion-api"}
+    locks = {"linked-chatgpt": "openai", "lm-studio": "generic-chat-completion-api",
+             "deepseek": "generic-chat-completion-api"}
     if saved.get("model") != selected["model"] or saved.get("providerLock") != locks[selected["provider"]]:
         raise ValueError("executing Factory child model or provider differs from its assignment")
 

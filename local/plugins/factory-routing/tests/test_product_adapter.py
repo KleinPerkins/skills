@@ -34,7 +34,12 @@ class AdapterTests(unittest.TestCase):
         home = directory / "home"
         (home / ".factory").mkdir(parents=True)
         self.settings = home / ".factory/settings.json"
-        self.settings.write_text('{"customModels": []}')
+        deepseek = [
+            dict(displayName=label, model=model, provider="generic-chat-completion-api",
+                 baseUrl="https://api.deepseek.com")
+            for label, model in installer.factory_models.DEEPSEEK.values()
+        ]
+        self.settings.write_text(json.dumps(dict(customModels=deepseek)))
         self.enterContext(patch.object(Path, "home", return_value=home))
         self.parent_id = str(uuid.uuid4())
         self.parent_path = home / ".factory/sessions/fixture" / (self.parent_id + ".jsonl")
@@ -43,8 +48,10 @@ class AdapterTests(unittest.TestCase):
         self.enterContext(patch.object(adapter, "host_models", return_value=aliases))
         self.enterContext(patch.object(adapter, "native_runtime", return_value="/Applications/Factory.app/Contents/Resources/bin/droid"))
         def listing(argv):
-            label = installer.factory_models.LINKED[argv[argv.index("--model") + 1]]
-            tools = ["Read", "LS", "Glob", "Grep", "ApplyPatch", "Execute", "Skill", "TodoWrite"]
+            model = argv[argv.index("--model") + 1]
+            label = (installer.factory_models.DEEPSEEK[model][0] if model in installer.factory_models.DEEPSEEK
+                     else installer.factory_models.LINKED[model])
+            tools = ["Read", "LS", "Glob", "Grep", "ApplyPatch", "Create", "Edit", "Execute", "Skill", "TodoWrite"]
             return "\n".join(["Available tools for " + label, *("  • " + t + " - status: allowed" for t in tools)])
         self.enterContext(patch.object(adapter, "cli_output", side_effect=listing))
         self.store = adapter.open_store()
@@ -121,6 +128,40 @@ class AdapterTests(unittest.TestCase):
         self.stop(marker)
         self.assertEqual(self.store.inspect(key)["status"], "finished")
         self.assertFalse(self.store.active(self.scope))
+
+    def test_codex_fleet_dispatches_work_formerly_assigned_to_local_profiles(self):
+        self.select(fleet="factory-codex@1")
+        for target, dispatched, model in (
+            ("routing-local-simple-code", "codex-code", "custom:chatgpt/gpt-6.2-sol"),
+            ("routing-local-review", "codex-review", "custom:chatgpt/gpt-6.2-astra"),
+        ):
+            call = self.start(target)["hookSpecificOutput"]["updatedInput"]
+            record = self.store.inspect(call["description"].split("/")[1])
+            self.assertEqual(call["subagent_type"], dispatched)
+            self.assertEqual(record["selected"]["model"], model)
+            self.stop(call["description"])
+
+    def test_local_first_dispatches_deepseek_and_keeps_local_coding(self):
+        self.select(fleet="factory-local-first@1")
+        for target, dispatched, provider in (
+            ("routing-classifier", "deepseek-classifier", "deepseek"),
+            ("routing-design", "deepseek-design", "deepseek"),
+            ("routing-local-simple-code", "routing-local-simple-code", "lm-studio"),
+        ):
+            call = self.start(target)["hookSpecificOutput"]["updatedInput"]
+            record = self.store.inspect(call["description"].split("/")[1])
+            self.assertEqual(call["subagent_type"], dispatched)
+            self.assertEqual(record["selected"]["provider"], provider)
+            self.stop(call["description"])
+
+    def test_deepseek_fleet_refuses_a_different_provider_endpoint(self):
+        self.select()
+        data = json.loads(self.settings.read_bytes())
+        data["customModels"][0]["baseUrl"] = "https://example.invalid"
+        self.settings.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "model or endpoint differs"):
+            self.select(fleet="factory-local-first@1")
+        self.assertEqual(self.store.selection(self.scope)["fleet"], "factory-baseline@1")
 
     def test_invalid_settings_and_wrong_droid_permissions_leave_current_pair_active(self):
         self.select()

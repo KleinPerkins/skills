@@ -82,19 +82,19 @@
       "classify": {
         "role": "task-assessment@1",
         "members": [
-          "routing-classifier@1"
+          "deepseek-classifier@1"
         ]
       },
       "design": {
         "role": "product-design@1",
         "members": [
-          "routing-design@1"
+          "deepseek-design@1"
         ]
       },
       "architecture": {
         "role": "investigation-architecture@1",
         "members": [
-          "routing-architecture@1"
+          "deepseek-architecture@1"
         ]
       },
       "implement": {
@@ -126,6 +126,83 @@
       "orchestrate": {
         "role": "orchestration@1",
         "members": [
+          "deepseek-orchestration@1"
+        ]
+      },
+      "specify": {
+        "role": "requirements-acceptance@1",
+        "members": [
+          "deepseek-requirements@1"
+        ]
+      },
+      "accept": {
+        "role": "user-facing-acceptance@1",
+        "members": [
+          "deepseek-acceptance@1"
+        ]
+      },
+      "deliver": {
+        "role": "release-delivery@1",
+        "members": [
+          "product-delivery@1"
+        ]
+      },
+      "tooling": {
+        "role": "maintenance-feedback@1",
+        "members": [
+          "routing-local-flint@1"
+        ]
+      }
+    }
+  },
+  "factory-codex@1": {
+    "limit": 4,
+    "slots": {
+      "classify": {
+        "role": "task-assessment@1",
+        "members": [
+          "routing-classifier@1"
+        ]
+      },
+      "design": {
+        "role": "product-design@1",
+        "members": [
+          "routing-design@1"
+        ]
+      },
+      "architecture": {
+        "role": "investigation-architecture@1",
+        "members": [
+          "routing-architecture@1"
+        ]
+      },
+      "implement": {
+        "role": "implementation@1",
+        "members": [
+          "codex-code@1"
+        ]
+      },
+      "implement-complex": {
+        "role": "implementation@1",
+        "members": [
+          "codex-complex-code@1"
+        ]
+      },
+      "review": {
+        "role": "technical-review@1",
+        "members": [
+          "codex-review@1"
+        ]
+      },
+      "maintain": {
+        "role": "maintenance-feedback@1",
+        "members": [
+          "codex-maintenance@1"
+        ]
+      },
+      "orchestrate": {
+        "role": "orchestration@1",
+        "members": [
           "product-orchestration@1"
         ]
       },
@@ -144,13 +221,13 @@
       "deliver": {
         "role": "release-delivery@1",
         "members": [
-          "product-delivery@1"
+          "codex-delivery@1"
         ]
       },
       "tooling": {
         "role": "maintenance-feedback@1",
         "members": [
-          "routing-local-flint@1"
+          "codex-tooling@1"
         ]
       }
     }

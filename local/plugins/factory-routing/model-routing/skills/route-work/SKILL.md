@@ -23,13 +23,13 @@ Use the selected Factory mode for the entire assignment, including Mission plann
 | Independent candidate review | `routing-local-review` | Muse-Glimmer-30B |
 | General tool work when explicitly assigned to Flint | `routing-local-flint` | Recursive Flint |
 
-If a requested local model is unavailable, report the model and the failure. Wait, split the work if that resolves the blocker, or ask the operator whether to authorize a separate cloud session. The package supplies no cloud coding droid or fallback. The operator opens and assigns any such session explicitly. Pause the review when its local model is unavailable. Report the selected droid, actual model when observable, and any routing failure or approved substitution.
+If a requested local model is unavailable, report the model and the failure. Wait, split the work if that resolves the blocker, or ask the operator whether to authorize a separate cloud session. For an unselected project, the operator opens and assigns any cloud coding exception explicitly. Pause the review when its local model is unavailable. Report the selected droid, actual model when observable, and any routing failure or approved substitution.
 
 These routes use a cloud orchestrator and classifier. Keep on-device-only assignments out of this route. Start them directly in a separate Factory session with the local LM Studio model selected before entering the task. Follow the operator’s sync and tool policy.
 
 For a project with an active portable fleet, use the product-routing context emitted
 by the hook. Submit a foreground native Task for the authorized specialist. The
-hook applies the scoped fleet and role charter. For planning, requirements, user
+hook applies the scoped fleet and role charter. Select a cloud-enabled fleet only for work approved for its configured providers. If the operator selected the Codex fleet, implementation and review use linked ChatGPT. If the operator selected the local-first fleet, its cloud roles use DeepSeek and its local roles use LM Studio. For planning, requirements, user
 acceptance, delivery, or maintenance, request the matching `product-orchestration`,
 `product-requirements`, `product-acceptance`, `product-delivery`, or
 `product-maintenance` droid. Stay within the selected droid's data destination
