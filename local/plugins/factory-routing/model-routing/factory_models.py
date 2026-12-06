@@ -87,25 +87,43 @@ def verify_linked(droid, model, permissions, settings, run, inventories=None):
     verify_inventory(droid, model, label, "linked-chatgpt", permissions, run, inventories)
 
 
+DEEPSEEK_FLASH = "custom:DeepSeek-V4.1-Flash-0"
 DEEPSEEK = {
     "custom:DeepSeek-V4-Pro-0": (
         "DeepSeek V4 Pro", "deepseek-v4-pro", "generic-chat-completion-api", ("", "/v1")
     ),
-    "custom:DeepSeek-V4.1-Flash-0": (
+    DEEPSEEK_FLASH: (
         "DeepSeek V4.1 Flash", "deepseek-flash", "anthropic", ("/anthropic",)
     ),
 }
 
 
-def check_deepseek_binding(model, settings):
-    """Validate the configured DeepSeek destination and return its label and Factory provider."""
-    if model not in DEEPSEEK:
-        raise ValueError("unqualified DeepSeek deployment")
-    label, upstream, provider, paths = DEEPSEEK[model]
+def deepseek_entries(settings):
     config = json.loads(settings.read_bytes())
     entries = config.get("customModels") if isinstance(config, dict) else None
     if not isinstance(entries, list):
         raise ValueError("Factory custom model settings are invalid")
+    return entries
+
+
+def check_configured_flash(settings):
+    """Validate Flash before install when the operator has configured it."""
+    entries = deepseek_entries(settings)
+    label = DEEPSEEK[DEEPSEEK_FLASH][0]
+    if any(isinstance(row, dict) and (row.get("displayName") == label or row.get("id") == DEEPSEEK_FLASH)
+           for row in entries):
+        deepseek_binding(DEEPSEEK_FLASH, entries)
+
+
+def check_deepseek_binding(model, settings):
+    """Validate the configured DeepSeek destination and return its label and Factory provider."""
+    return deepseek_binding(model, deepseek_entries(settings))
+
+
+def deepseek_binding(model, entries):
+    if model not in DEEPSEEK:
+        raise ValueError("unqualified DeepSeek deployment")
+    label, upstream, provider, paths = DEEPSEEK[model]
     rows = [row for row in entries if isinstance(row, dict)
             and (row.get("displayName") == label or row.get("id") == model)]
     if len(rows) != 1 or rows[0].get("displayName") != label or rows[0].get("id", model) != model:

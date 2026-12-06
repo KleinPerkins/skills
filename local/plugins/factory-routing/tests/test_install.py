@@ -143,6 +143,33 @@ print(json.dumps(dict(revision=sys.argv[6],
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn("requires the public Skills checkout", refused.stderr)
 
+    def test_configured_flash_is_checked_before_marketplace_writes(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            settings = root / ".factory/settings.json"
+            settings.parent.mkdir()
+            model = dict(displayName="DeepSeek V4.1 Flash", model="deepseek-flash",
+                         baseUrl="https://api.deepseek.com/anthropic", provider="anthropic")
+            settings.write_text(json.dumps(dict(customModels=[model])))
+            args = ["install.py", "--apply", "--revision", "a" * 40, "--source-repo", directory]
+            with patch.object(sys, "argv", args), patch.object(Path, "home", return_value=root), \
+                    patch.object(routing, "verify_release"), patch.object(routing, "host_models") as host:
+                with self.assertRaises(SystemExit) as error:
+                    routing.main()
+                self.assertEqual(error.exception.code, 1)
+                host.assert_not_called()
+                self.assertFalse((root / ".local/share/factory-routing").exists())
+            model["extraArgs"] = {"thinking": {"type": "enabled"}}
+            settings.write_text(json.dumps(dict(customModels=[model])))
+            routing.factory_models.check_configured_flash(settings)
+            files = routing.payload(ROOT, {})
+            droid = files["model-routing/droids/deepseek-classifier.md"]
+            self.assertIn(b'model: "custom:DeepSeek-V4.1-Flash-0"\n', droid)
+            model["displayName"] = "Separate Flash model"
+            model.pop("extraArgs")
+            settings.write_text(json.dumps(dict(customModels=[model])))
+            routing.factory_models.check_configured_flash(settings)
+
     def test_refuses_a_remote_endpoint_with_a_local_model_label(self):
         label = routing.LOCAL["routing-local-simple-code"]
         row = {"displayName": label, "model": "qwen/qwen3-coder-30b",
