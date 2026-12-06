@@ -274,14 +274,15 @@ def verify_child_model(path, selected):
         raise ValueError("missing native child model settings")
     with native_file(settings) as stream:
         saved = json.load(stream)
-    locks = {"linked-chatgpt": "openai", "lm-studio": "generic-chat-completion-api",
-             "deepseek": "generic-chat-completion-api"}
+    provider = selected["provider"]
+    if provider == "deepseek":
+        # The local child settings report the alias and protocol, without the endpoint.
+        _, expected_lock = check_deepseek_binding(selected["model"], Path.home() / ".factory/settings.json")
+    else:
+        expected_lock = {"linked-chatgpt": "openai", "lm-studio": "generic-chat-completion-api"}[provider]
     if (not isinstance(saved, dict) or saved.get("model") != selected["model"]
-            or saved.get("providerLock") != locks[selected["provider"]]):
+            or saved.get("providerLock") != expected_lock):
         raise ValueError("executing Factory child model or provider differs from its assignment")
-    if selected["provider"] == "deepseek":
-        # The local child settings report the alias, without the endpoint.
-        check_deepseek_binding(selected["model"], Path.home() / ".factory/settings.json")
 
 
 def returned_child(path, scope, parent, marker, expected_target):

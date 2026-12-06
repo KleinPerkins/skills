@@ -88,35 +88,45 @@ def verify_linked(droid, model, permissions, settings, run, inventories=None):
 
 
 DEEPSEEK = {
-    "custom:DeepSeek-V4-Pro-0": ("DeepSeek V4 Pro", "deepseek-v4-pro"),
-    "custom:DeepSeek-V4.1-Flash-0": ("DeepSeek V4.1 Flash", "deepseek-flash"),
+    "custom:DeepSeek-V4-Pro-0": (
+        "DeepSeek V4 Pro", "deepseek-v4-pro", "generic-chat-completion-api", ("", "/v1")
+    ),
+    "custom:DeepSeek-V4.1-Flash-0": (
+        "DeepSeek V4.1 Flash", "deepseek-flash", "anthropic", ("/anthropic",)
+    ),
 }
 
 
 def check_deepseek_binding(model, settings):
-    """Validate the configured DeepSeek destination and return its display label."""
+    """Validate the configured DeepSeek destination and return its label and Factory provider."""
     if model not in DEEPSEEK:
         raise ValueError("unqualified DeepSeek deployment")
-    label, upstream = DEEPSEEK[model]
+    label, upstream, provider, paths = DEEPSEEK[model]
     config = json.loads(settings.read_bytes())
     entries = config.get("customModels") if isinstance(config, dict) else None
     if not isinstance(entries, list):
         raise ValueError("Factory custom model settings are invalid")
-    rows = [row for row in entries if isinstance(row, dict) and row.get("displayName") == label]
-    if len(rows) != 1:
+    rows = [row for row in entries if isinstance(row, dict)
+            and (row.get("displayName") == label or row.get("id") == model)]
+    if len(rows) != 1 or rows[0].get("displayName") != label or rows[0].get("id", model) != model:
         raise ValueError("Factory requires one configured DeepSeek model for " + label)
     entry = rows[0]
     url = entry.get("baseUrl")
     endpoint = urlsplit(url if isinstance(url, str) else "")
-    if (entry.get("model") != upstream or entry.get("provider") != "generic-chat-completion-api"
+    if (entry.get("model") != upstream or entry.get("provider") != provider
             or endpoint.scheme != "https" or endpoint.netloc != "api.deepseek.com"
-            or endpoint.path.rstrip("/") not in ("", "/v1") or endpoint.query or endpoint.fragment):
+            or endpoint.path.rstrip("/") not in paths or endpoint.query or endpoint.fragment):
         raise ValueError("Factory DeepSeek model or endpoint differs from the selected profile")
-    return label
+    if provider == "anthropic":
+        extra_args = entry.get("extraArgs")
+        thinking = extra_args.get("thinking") if isinstance(extra_args, dict) else None
+        if not isinstance(thinking, dict) or thinking.get("type") != "enabled":
+            raise ValueError("Factory DeepSeek Flash requires thinking enabled")
+    return label, provider
 
 
 def verify_deepseek(droid, model, permissions, settings, run, inventories):
-    label = check_deepseek_binding(model, settings)
+    label, _ = check_deepseek_binding(model, settings)
     verify_inventory(droid, model, label, "deepseek", permissions, run, inventories)
 
 
