@@ -197,8 +197,8 @@ def session_header(database, scope, sid, path):
     private_database(database)
     with native_file(path) as stream, closing(sqlite3.connect(database, timeout=5)) as db, db:
         header = read_pinned_header(db, scope, sid, stream)
-        if header.get("callingSessionId") and header["dispatch"] == ("", ""):
-            header["regular_prompt_seen"] = regular_prompt_seen(db, scope, sid)
+        # This flag belongs to routing state. Always overwrite any native field with the same name.
+        header["regular_prompt_seen"] = bool(header.get("callingSessionId")) and regular_prompt_seen(db, scope, sid)
         return header
 
 

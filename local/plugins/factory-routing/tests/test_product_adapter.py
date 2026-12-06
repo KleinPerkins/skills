@@ -453,6 +453,8 @@ class AdapterTests(unittest.TestCase):
                       title="Routing-classifier: " + call["description"])
         def write():
             path.write_text(json.dumps(header) + "\n" + "non-header content need not even parse")
+        # An extra field in the native transcript cannot act as a recorded regular prompt.
+        header["regular_prompt_seen"] = True
         write()
         with self.assertRaisesRegex(ValueError, "origin is unknown"):
             adapter.child_tool_guard(dict(event, tool_name="Read"))
