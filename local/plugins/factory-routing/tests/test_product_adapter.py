@@ -363,6 +363,39 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(adapter.handle(stop, self.root), {})
         self.assertEqual(self.store.inspect(marker.split("/")[1])["status"], "finished")
 
+    def test_identified_workstream_child_requires_its_exact_spawn_agent_call(self):
+        self.select()
+        cases = (("SpawnAgent", True, False, True), ("SpawnAgent", False, False, True),
+                 ("Task", True, False, False), ("SpawnAgent", True, True, False))
+        for tool_name, explicit_target, prefix_only, admitted in cases:
+            with self.subTest(tool_name=tool_name, explicit_target=explicit_target, prefix_only=prefix_only):
+                raw_id = str(uuid.uuid4())
+                recorded_id = raw_id if prefix_only else raw_id + "-1"
+                tool = dict(title="Regular worker", taskId="fixture-task", prompt="Use the regular worker flow.")
+                if explicit_target:
+                    tool["target"] = "local-machine"
+                call = dict(type="tool_use", id=recorded_id, name=tool_name, input=tool)
+                with self.parent_path.open("a") as stream:
+                    stream.write(json.dumps(dict(type="message", message=dict(role="assistant", content=[call]))) + "\n")
+                sid = str(uuid.uuid4())
+                path = self.parent_path.with_name(sid + ".jsonl")
+                path.write_text(json.dumps(dict(type="session_start", id=sid, cwd=str(self.project),
+                                               callingSessionId=self.parent_id, callingToolUseId=raw_id + "-1")) + "\n")
+                event = dict(cwd=str(self.project), session_id=sid, transcript_path=str(path))
+                adapter.remember_origin(dict(event, hook_event_name="SessionStart", calling_session_id=self.parent_id))
+                use = dict(event, hook_event_name="PreToolUse", tool_name="Read")
+                with self.assertRaisesRegex(ValueError, "cannot identify this child"):
+                    adapter.child_tool_guard(use)
+                prompt = dict(event, hook_event_name="UserPromptSubmit")
+                if admitted:
+                    self.assertEqual(adapter.remember_origin(prompt), {})
+                    self.assertEqual(adapter.child_tool_guard(use), {})
+                else:
+                    with self.assertRaisesRegex(ValueError, "verified SpawnAgent"):
+                        adapter.remember_origin(prompt)
+                    with self.assertRaisesRegex(ValueError, "cannot identify this child"):
+                        adapter.child_tool_guard(use)
+
     def test_regular_sibling_is_outside_native_task_completion(self):
         self.select()
         marker = self.start("product-requirements")["hookSpecificOutput"]["updatedInput"]["description"]
@@ -405,7 +438,7 @@ class AdapterTests(unittest.TestCase):
         self.parent_path.write_text(json.dumps(header) + "\n")
         event = dict(hook_event_name="UserPromptSubmit", cwd=str(self.project), session_id=self.parent_id,
                      transcript_path=str(self.parent_path))
-        with self.assertRaisesRegex(ValueError, "Task child cannot register a regular prompt"):
+        with self.assertRaisesRegex(ValueError, "origin disagrees"):
             adapter.remember_origin(event)
 
     def test_native_child_permission_ceiling_includes_ambient_tools(self):
@@ -420,6 +453,8 @@ class AdapterTests(unittest.TestCase):
                       title="Routing-classifier: " + call["description"])
         def write():
             path.write_text(json.dumps(header) + "\n" + "non-header content need not even parse")
+        # An extra field in the native transcript cannot act as a recorded regular prompt.
+        header["regular_prompt_seen"] = True
         write()
         with self.assertRaisesRegex(ValueError, "origin is unknown"):
             adapter.child_tool_guard(dict(event, tool_name="Read"))

@@ -206,12 +206,12 @@ def child_tool_guard(event):
     check_origin_header(project_scope, parent, header)
     if not parent:
         return {}
-    if header.get("callingToolUseId") is None:
-        if not header.get("regular_prompt_seen"):
-            raise ValueError("expected a regular Factory prompt before admitting tools")
-        return {}
-    parent_key = session_key({"session_id": parent})
     target, marker = header["dispatch"]
+    if header["regular_prompt_seen"] and (target, marker) == ("", ""):
+        return {}
+    if header.get("callingToolUseId") is None:
+        raise ValueError("expected a regular Factory prompt before admitting tools")
+    parent_key = session_key({"session_id": parent})
     match = PRODUCT_MARKER.fullmatch(marker)
     if not match:
         if target not in {"scrutiny-feature-reviewer", "user-testing-flow-validator"}:

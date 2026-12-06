@@ -109,12 +109,10 @@ def native_file(path):
     return stream
 
 
-def task_use_id(parent, transcript, tool):
-    """Match Factory's original Task input in the latest local call record."""
-    with native_file(native_path(parent, transcript)) as stream:
-        end = stream.seek(0, os.SEEK_END)
-        start = stream.seek(max(0, end - 2 * 1024 * 1024))
-        tail = stream.read(end - start)
+def recent_assistant_calls(stream):
+    end = stream.seek(0, os.SEEK_END)
+    start = stream.seek(max(0, end - 2 * 1024 * 1024))
+    tail = stream.read(end - start)
     lines = tail.splitlines()
     for line in reversed(lines[1:] if start else lines):
         try:
@@ -129,13 +127,19 @@ def task_use_id(parent, transcript, tool):
         content = message.get("content")
         if not isinstance(content, list):
             continue
-        tasks = [item for item in content if isinstance(item, dict)
-                 and item.get("type") == "tool_use" and item.get("name") == "Task"]
-        if tasks:
-            matches = [item.get("id") for item in tasks if item.get("input") == tool]
-            if len(matches) == 1 and isinstance(matches[0], str) and 0 < len(matches[0]) <= 256:
-                return matches[0]
-            break
+        yield [item for item in content if isinstance(item, dict) and item.get("type") == "tool_use"]
+
+
+def task_use_id(parent, transcript, tool):
+    """Match Factory's original Task input in the latest local call record."""
+    with native_file(native_path(parent, transcript)) as stream:
+        for calls in recent_assistant_calls(stream):
+            tasks = [item for item in calls if item.get("name") == "Task"]
+            if tasks:
+                matches = [item.get("id") for item in tasks if item.get("input") == tool]
+                if len(matches) == 1 and isinstance(matches[0], str) and 0 < len(matches[0]) <= 256:
+                    return matches[0]
+                break
     raise ValueError("expected one matching Task in the latest Factory launch record")
 
 
@@ -193,8 +197,8 @@ def session_header(database, scope, sid, path):
     private_database(database)
     with native_file(path) as stream, closing(sqlite3.connect(database, timeout=5)) as db, db:
         header = read_pinned_header(db, scope, sid, stream)
-        if header.get("callingSessionId") and header.get("callingToolUseId") is None:
-            header["regular_prompt_seen"] = regular_prompt_seen(db, scope, sid)
+        # This flag belongs to routing state. Always overwrite any native field with the same name.
+        header["regular_prompt_seen"] = bool(header.get("callingSessionId")) and regular_prompt_seen(db, scope, sid)
         return header
 
 
@@ -205,6 +209,21 @@ def check_origin_header(scope, parent, header):
             or header.get("callingSessionId") != parent
             or (use_id is not None and (not parent or not isinstance(use_id, str) or not 0 < len(use_id) <= 256))):
         raise ValueError("Factory origin disagrees with its local session header")
+
+
+def recorded_workstream_spawn(db, scope, parent, child_header, transcript):
+    """Recognize an exact local SpawnAgent call before admitting the regular prompt."""
+    use_id = child_header["callingToolUseId"]
+    parent_path = native_path(parent, transcript.with_name(parent + ".jsonl"))
+    with native_file(parent_path) as stream:
+        header = read_pinned_header(db, scope, parent, stream)
+        check_origin_header(scope, header.get("callingSessionId"), header)
+        if any(header.get(key) != child_header.get(key) for key in ("owner", "organizationId", "hostId")):
+            return False
+        matches = [item.get("name") for calls in recent_assistant_calls(stream) for item in calls
+                   if item.get("id") == use_id]
+    # Script calls can have a suffix. Compare the full ID recorded by Factory.
+    return matches == ["SpawnAgent"]
 
 
 def origin(path, scope, sid, *, learn=False, parent=None, transcript=None, user_prompt=False):
@@ -220,13 +239,17 @@ def origin(path, scope, sid, *, learn=False, parent=None, transcript=None, user_
                 with native_file(native) as stream:
                     header = read_pinned_header(db, scope, sid, stream)
                 if user_prompt:
-                    if header.get("callingToolUseId") is not None:
-                        raise ValueError("Factory Task child cannot register a regular prompt")
                     parent = header.get("callingSessionId")
             if parent is not None and (not isinstance(parent, str) or not re.fullmatch(r"[0-9a-f-]{36}", parent) or parent == sid):
                 raise ValueError("invalid parent in Factory session start")
             if header is not None:
                 check_origin_header(scope, parent, header)
+                if user_prompt and header.get("callingToolUseId") is not None:
+                    if header["dispatch"] != ("", ""):
+                        raise ValueError("Factory Task child cannot register a regular prompt")
+                    if (not regular_prompt_seen(db, scope, sid)
+                            and not recorded_workstream_spawn(db, scope, parent, header, native)):
+                        raise ValueError("Factory child requires a verified SpawnAgent to register a regular prompt")
             db.execute("INSERT OR IGNORE INTO origins VALUES (?,?,?)", (scope, sid, parent))
         row = db.execute("SELECT parent FROM origins WHERE scope=? AND sid=?", (scope, sid)).fetchone()
         if row is None:

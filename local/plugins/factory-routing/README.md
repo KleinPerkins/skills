@@ -85,6 +85,9 @@ ApplyPatch or the Create and Edit pair.
 The adapter records Factory's reported root and child relationships for local matching.
 Factory launches regular Workstream agents and Mission workers with a parent session ID.
 Their normal prompt admits the regular session once its transcript agrees with the launch.
+Some native Workstream launches also include a call ID. For these, the adapter
+matches the full ID to a `SpawnAgent` call in the local parent transcript before
+admitting the regular session. Task dispatch IDs still require a Task assignment.
 As described in `route-work`, these agents call native Task directly for specialist work.
 Each call is a new assignment owned by the calling session and tied to its Task-call ID.
 Factory's Task children skip the regular prompt hook. For a portable Task, the adapter
