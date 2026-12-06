@@ -181,7 +181,9 @@ def main():
     try:
         verify_release(SOURCE, args.source_repo, args.revision)
         home = Path.home()
-        files = payload(SOURCE, host_models(droid, home / ".factory/settings.json"))
+        settings = home / ".factory/settings.json"
+        factory_models.check_configured_flash(settings)
+        files = payload(SOURCE, host_models(droid, settings))
         content_digest = hashlib.sha256(json.dumps({k: hashlib.sha256(v).hexdigest()
                                                     for k, v in files.items()}, sort_keys=True).encode()).hexdigest()
         store = Path.home() / ".local/share/factory-routing"

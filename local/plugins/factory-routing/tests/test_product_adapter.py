@@ -38,10 +38,12 @@ class AdapterTests(unittest.TestCase):
         (home / ".factory").mkdir(parents=True)
         self.settings = home / ".factory/settings.json"
         deepseek = [
-            dict(displayName=label, model=model, provider="generic-chat-completion-api",
-                 baseUrl="https://api.deepseek.com")
-            for label, model in installer.factory_models.DEEPSEEK.values()
+            dict(displayName=label, model=model, provider=provider,
+                 baseUrl="https://api.deepseek.com" + paths[0])
+            for label, model, provider, paths in installer.factory_models.DEEPSEEK.values()
         ]
+        deepseek[1].update(provider="anthropic", baseUrl="https://api.deepseek.com/anthropic",
+                           extraArgs={"thinking": {"type": "enabled", "budget_tokens": 1024}})
         self.settings.write_text(json.dumps(dict(customModels=deepseek)))
         self.enterContext(patch.object(Path, "home", return_value=home))
         self.parent_id = str(uuid.uuid4())
@@ -103,6 +105,8 @@ class AdapterTests(unittest.TestCase):
                                        callingSessionId=parent_path.stem, callingToolUseId=self.task_ids[marker],
                                        title=title or selected["target"] + ": " + marker)) + "\n")
         lock = "openai" if selected["provider"] == "linked-chatgpt" else "generic-chat-completion-api"
+        if selected["model"] == "custom:DeepSeek-V4.1-Flash-0":
+            lock = "anthropic"
         path.with_suffix(".settings.json").write_text(json.dumps(dict(model=selected["model"], providerLock=lock)))
         if not starts_early:
             adapter.remember_origin(start_event)
@@ -248,6 +252,43 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "model or endpoint differs"):
             self.select(fleet="factory-local-first@1")
         self.assertEqual(self.store.selection(self.scope)["fleet"], "factory-baseline@1")
+
+    def test_flash_selection_requires_exact_messages_binding_and_thinking(self):
+        original = self.settings.read_text()
+        for change in (
+            {"model": "deepseek-v4-pro"},
+            {"provider": "generic-chat-completion-api", "baseUrl": "https://api.deepseek.com"},
+            {"baseUrl": "https://example.invalid/anthropic"},
+            {"baseUrl": "https://api.deepseek.com/v1"},
+            {"extraArgs": {"thinking": {"type": "disabled"}}},
+            {"extraArgs": {}},
+        ):
+            with self.subTest(change=change):
+                data = json.loads(original)
+                data["customModels"][1].update(change)
+                self.settings.write_text(json.dumps(data))
+                with self.assertRaisesRegex(ValueError, "DeepSeek"):
+                    self.select(fleet="factory-local-first@1")
+        self.settings.write_text(original)
+        self.select(fleet="factory-local-first@1")
+
+    def test_flash_child_requires_matching_provider_lock_for_tools_and_return(self):
+        self.select(fleet="factory-local-first@1")
+        marker = self.start()["hookSpecificOutput"]["updatedInput"]["description"]
+        child = self.native_child(marker)
+        settings = child.with_suffix(".settings.json")
+        saved = json.loads(settings.read_bytes())
+        settings.write_text(json.dumps(dict(saved, providerLock="generic-chat-completion-api")))
+        event = dict(hook_event_name="PreToolUse", session_id=child.stem, transcript_path=str(child),
+                     cwd=str(self.project), tool_name="Read")
+        with self.assertRaisesRegex(ValueError, "model or provider"):
+            adapter.child_tool_guard(event)
+        with self.assertRaisesRegex(ValueError, "model or provider"):
+            self.stop(marker, task_error=None)
+        settings.write_text(json.dumps(saved))
+        self.assertEqual(adapter.child_tool_guard(event)["decision"], "block")
+        self.assertEqual(self.stop(marker, task_error=None), {})
+        self.assertFalse(self.store.active(self.scope))
 
     def test_private_catalog_cannot_add_a_provider_to_a_named_fleet(self):
         selected = self.select()

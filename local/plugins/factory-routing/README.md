@@ -58,7 +58,13 @@ including coding and review. Selecting `factory-local-first@1` keeps the local
 implementation, review, delivery, maintenance and tooling profiles. It uses
 DeepSeek V4.1 Flash for classification and DeepSeek V4 Pro for its other cloud slots.
 Configure the two DeepSeek custom models in Factory before selecting that fleet.
-The adapter checks the configured endpoint before dispatch, at child tool calls,
+Keep the display name `DeepSeek V4.1 Flash` and upstream model `deepseek-flash`.
+Set its Factory provider to `anthropic`, its base URL to `https://api.deepseek.com/anthropic`,
+and `extraArgs.thinking.type` to `enabled`. This uses the existing DeepSeek credential.
+Keep V4 Pro on `generic-chat-completion-api` at the existing direct DeepSeek endpoint.
+Set the Flash binding before installing a new routing release on a host that already
+has Flash configured. Hosts without Flash can install and use the other fleets.
+The adapter also checks the configured endpoint and protocol before dispatch, at child tool calls,
 and when it receives a result.
 The Codex and local-first fleets keep their published provider choices and concurrency limits
 when selected from a private catalog.
