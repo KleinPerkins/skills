@@ -16,8 +16,58 @@ spec = spec_from_file_location("factory_routing", ROOT / "install.py")
 routing = module_from_spec(spec)
 spec.loader.exec_module(routing)
 
+import selector_install
+
 
 class RoutingTests(unittest.TestCase):
+    def test_selector_replaces_only_its_managed_link_and_is_idempotent(self):
+        with TemporaryDirectory() as directory:
+            home = Path(directory).resolve()
+            releases = home / "releases"
+            selector = selector_install
+            link = home / "Applications" / selector.APP
+            old = releases / "old" / selector.APP
+            new = releases / "new" / selector.APP
+            old.mkdir(parents=True)
+            new.mkdir(parents=True)
+            selector.publish(link, old)
+            self.assertEqual(selector.previous_target(link, releases), old)
+            selector.publish(link, new)
+            inode = link.lstat().st_ino
+            selector.publish(link, new)
+            self.assertEqual(link.lstat().st_ino, inode)
+            self.assertEqual(selector.previous_target(link, releases), new)
+            self.assertTrue(old.is_dir())
+            link.unlink()
+            link.mkdir()
+            with self.assertRaisesRegex(ValueError, "Move the existing"):
+                selector.previous_target(link, releases)
+
+    def test_factory_doctor_checks_both_the_cache_and_the_signed_app(self):
+        with TemporaryDirectory() as directory:
+            home = Path(directory).resolve()
+            plugin = home / ".factory/plugins"
+            settings = plugin.parent / "settings.json"
+            settings.parent.mkdir()
+            settings.write_text(json.dumps({"customModels": []}))
+            revision = "a" * 40
+            args = ["install.py", "--doctor", "--revision", revision, "--source-repo", directory]
+            selector = selector_install
+            store = home / ".local/share/factory-routing"
+            cache_hash = hashlib.sha256(json.dumps({}, sort_keys=True).encode()).hexdigest()
+            release = store / "releases" / f"{revision}-{cache_hash}"
+            app = release / selector.APP
+            app.mkdir(parents=True)
+            selector.publish(home / "Applications" / selector.APP, app)
+            with patch.object(sys, "argv", args), patch.object(Path, "home", return_value=home), \
+                 patch.object(routing, "verify_release"), patch.object(routing, "host_models", return_value={}), \
+                 patch.object(routing, "payload", return_value={}), patch.object(routing, "verify") as verify_plugin, \
+                 patch.object(routing, "verify_selector") as verify_app:
+                routing.main()
+                verify_plugin.assert_called_once()
+                self.assertEqual(verify_plugin.call_args.args[1:], (plugin, release / routing.MARKET, {}))
+                verify_app.assert_called_once_with(app, revision)
+
     def test_host_aliases_render_the_package_without_provider_settings(self):
         lines = ["Custom Models:"]
         for index, label in enumerate(routing.LOCAL.values()):

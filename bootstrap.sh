@@ -931,7 +931,7 @@ run_prune() {
 main() {
   if [ "${1:-}" = "--install-factory-routing" ]; then
     if [ "${2:-}" = "--dry-run" ] && [ "$#" -eq 2 ]; then
-      log "Would install only the Factory routing plugin through the Factory CLI."
+      log "Would install the Factory routing plugin and the Factory Fleet Selector menu bar app."
       return 0
     fi
     if [ "$#" -ne 2 ] || ! [[ "$2" =~ ^[0-9a-f]{40}$ ]]; then

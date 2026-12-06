@@ -24,33 +24,41 @@ result or an explicit error.
 Run `bash bootstrap.sh --install-factory-routing <verified-main-sha>` from the reviewed Skills
 primary checkout. Use the full protected-main commit SHA verified after merge. The bootstrap exports the package from that Git object. The standard Skills bootstrap skips this Factory plugin.
 The installer uses Factory's user-scope marketplace and plugin commands.
-Re-run the same command to verify the existing registration.
+Re-run the same command to verify the existing registration and menu bar app.
+The Mac needs a Swift compiler from the Xcode command line tools.
 
 For rollback, preserve the previous marketplace path before installation. Remove
 the `model-routing@factory-routing` user registration and the `factory-routing`
 marketplace through the Factory CLI, add the previous marketplace path, then
 install the same plugin ID with `--scope user`. This restores the former plugin
-source and keeps the configured providers.
+source and keeps the configured providers. The bootstrap recovery record includes
+the previous app target. Restore that managed link if present, or remove the
+new link from your Applications folder if the previous release had no selector.
 
 See the [routing procedure](model-routing/skills/route-work/SKILL.md) for model
 assignments and failure handling. Validate with ordinary assignments in a disposable native Mission and a Local
 Workstream. Check actual child models and results at each handoff.
 
-## Project routing preferences
+## Factory Fleet Selector
 
-The [product-routing tool](../../tools/product-routing/README.md) owns the catalog and assignment history. Factory supplies native droids, verifies the configured model and tool permissions, and reports child completion. The plugin cache is a generated release artifact. The hooks and the route-work skill read the same active selection.
+Open **Factory Fleet Selector** from your Applications folder after running the
+released bootstrap. Click **Fleet** in the menu bar, choose a fleet and the
+maximum simultaneous assignments, then click **Apply**. The menu confirms the
+active choice for this Mac. It applies to new routed assignments in Missions,
+Workstreams and their worktrees. Running assignments and queued retries retain
+their selected profiles. Restore Baseline defaults to select Baseline with a
+limit of four. LM Studio admits one local assignment at a time.
 
-From the installed plugin's `model-routing` root (Factory's `DROID_PLUGIN_ROOT` inside a hook), use:
+The [product-routing tool](../../tools/product-routing/README.md) owns the private
+preference and assignment history. The menu and the Factory hooks use the same
+adapter. Settings previously saved per checkout are retained for rollback.
+A lower limit defers new work until active reservations drop below that limit,
+including reservations from the former fleet. Retry the same Task packet when
+capacity becomes available.
 
-```sh
-python3 -I -B product_route.py migrate-v1 --output /absolute/private/catalog.json
-python3 -I -B product_route.py select /absolute/project/path --fleet factory-baseline@1 --router product-balanced@1
-python3 -I -B product_route.py select /absolute/project/path --fleet factory-codex@1
-python3 -I -B product_route.py select /absolute/project/path --fleet factory-local-first@1
-python3 -I -B product_route.py select /absolute/project/path --router product-simple@1
-```
-
-`migrate-v1` reads the seven existing native model bindings. Use `--plugin-root` to import a retained v1 installation. A rendered catalog that contains machine-specific model IDs requires `--output`. Export and select catalogs from a directory owned by you and accessible only to your account. Selection reads private regular files. Exports create a new catalog file. Use `select … --catalog <file> --fleet <ref> --router <ref>` to admit one. Selection is opt-in per physical project directory. Projects using v1 can continue without a selection.
+The historical v1 inventory can still be exported with
+`product_route.py migrate-v1 --output /absolute/private/catalog.json`.
+Use `--plugin-root` for a retained installation.
 
 The baseline keeps its linked ChatGPT and LM Studio assignments.
 Selecting `factory-codex@1` uses linked Luna, Terra, Sol and Astra for all portable role slots,
@@ -66,19 +74,10 @@ Set the Flash binding before installing a new routing release on a host that alr
 has Flash configured. Hosts without Flash can install and use the other fleets.
 The adapter also checks the configured endpoint and protocol before dispatch, at child tool calls,
 and when it receives a result.
-The Codex and local-first fleets keep their published provider choices and concurrency limits
-when selected from a private catalog.
 The selected fleet applies to portable role assignments. Factory's native session
 and Mission defaults are configured separately.
 
-An existing selection retains its saved catalog. To use the revised fleet definitions
-in an already-selected project, export the current installed catalog with `migrate-v1 --output`
-and pass it as `--catalog` when selecting the fleet and router.
-
-An operator can change a fleet, router or supported setting in a private catalog.
-The Factory adapter checks each selected role charter against its installed release.
-Changing a role's decision rights or instructions goes through a reviewed catalog update.
-The opt-in adapter validates the Factory-signed desktop Droid executable and its qualified version (1.28.0) before dispatch. The signature identifies the executable. Local routing assumes cooperation by processes running under the operator’s login. A process with that access can imitate hook events and session files, including matching parent and Task records. Those records carry routing and progress only. Protected review, merge, signing, and release require evidence issued or checked by the repository’s own process.
+The adapter validates the Factory-signed desktop Droid executable and its qualified version (1.28.0) before dispatch. The signature identifies the executable. Local routing assumes cooperation by processes running under the operator’s login. A process with that access can imitate hook events and session files, including matching parent and Task records. Those records carry routing and progress only. Protected review, merge, signing, and release require evidence issued or checked by the repository’s own process.
 
 Factory includes skill loading and task-list tools in native droids. The plugin checks
 each routed child's tool call against its pinned role, including calls through Script.

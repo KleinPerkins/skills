@@ -62,10 +62,15 @@ class AdapterTests(unittest.TestCase):
         self.store = adapter.open_store()
         self.catalog = adapter.baseline(self.root)
         self.scope = adapter.scope(self.project)
+        self.preference = adapter.fleet_selector.MACHINE_SCOPE
         self.task_ids = {}
 
     def select(self, catalog=None, fleet="factory-baseline@1", router="product-balanced@1"):
-        return adapter.select(self.store, self.project, catalog or self.catalog, fleet, router, None, self.root)
+        catalog = self.catalog if catalog is None else catalog
+        members = {m for slot in catalog["fleets"][fleet]["slots"].values() for m in slot["members"]}
+        adapter.verify_bindings(catalog, members, self.root, self.project, fleet=fleet)
+        return self.store.select(self.preference, catalog, fleet=fleet, router=router,
+                                 fleet_limits={fleet: catalog["fleets"][fleet]["limit"]})
 
     def record_task(self, tool, path=None):
         use_id = str(uuid.uuid4())
@@ -141,22 +146,64 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(json.loads(written.stdout), {"saved": True})
         self.assertEqual(output.stat().st_mode & 0o777, 0o600)
         self.assertEqual(json.loads(output.read_bytes()), self.catalog)
-        self.assertEqual(adapter.read_private_catalog(output), self.catalog)
-        output.chmod(0o644)
-        with self.assertRaisesRegex(ValueError, "private, singly linked"):
-            adapter.read_private_catalog(output)
-        output.chmod(0o600)
-        alias = private / "symlink.json"
-        alias.symlink_to(output)
-        with self.assertRaises(OSError):
-            adapter.read_private_catalog(alias)
+        self.assertEqual(json.loads(output.read_bytes()), self.catalog)
         refused = subprocess.run(command + ["--output", str(output)], capture_output=True, text=True)
         self.assertNotEqual(refused.returncode, 0)
         self.assertEqual(json.loads(output.read_bytes()), self.catalog)
 
-    def test_unselected_project_uses_existing_native_path(self):
-        self.assertEqual(self.start(), {})
-        self.assertIsNone(adapter.context(self.project))
+    def test_unselected_project_uses_machine_baseline(self):
+        self.store.select(self.scope, self.catalog, fleet="factory-codex@1", router="product-balanced@1")
+        first = self.start()["hookSpecificOutput"]["updatedInput"]
+        assignment = self.store.inspect(first["description"].split("/")[1])
+        self.assertEqual(assignment["selection"]["fleet"], "factory-baseline@1")
+        self.assertEqual(assignment["scope"], self.scope)
+        self.assertEqual(self.store.selection(self.scope)["fleet"], "factory-codex@1")
+        self.stop(first["description"])
+
+    def test_operator_can_apply_restore_and_reject_stale_or_invalid_values(self):
+        selector = adapter.fleet_selector
+        def verify(catalog, members, fleet):
+            adapter.verify_bindings(catalog, members, self.root, self.project, fleet=fleet)
+        initial = selector.read(self.store, self.root)
+        self.assertEqual(initial["limits"], {"factory-baseline@1": 4, "factory-codex@1": 4,
+                                             "factory-local-first@1": 1})
+        codex = selector.apply(self.store, self.root, "factory-codex@1", 2, initial["revision"], verify)
+        for fleet, limit, revision in (
+            ("factory-local-first@1", 2, codex["revision"]),
+            ("factory-codex@1", True, codex["revision"]),
+            ("factory-baseline@1", 3, initial["revision"]),
+        ):
+            with self.subTest(fleet=fleet, limit=limit, revision=revision):
+                with self.assertRaises(ValueError):
+                    selector.apply(self.store, self.root, fleet, limit, revision, verify)
+                self.assertEqual(selector.read(adapter.open_store(), self.root), codex)
+        restored = selector.apply(self.store, self.root, None, None, codex["revision"], verify, restore=True)
+        self.assertEqual(restored["fleet"], "factory-baseline@1")
+        self.assertEqual(restored["limits"]["factory-baseline@1"], 4)
+        self.assertEqual(restored["limits"]["factory-codex@1"], 2)
+
+    def test_switch_and_lower_limit_admits_one_job_across_worktrees(self):
+        selector = adapter.fleet_selector
+        def verify(catalog, members, fleet):
+            adapter.verify_bindings(catalog, members, self.root, self.project, fleet=fleet)
+        initial = selector.read(self.store, self.root)
+        running = self.start()["hookSpecificOutput"]["updatedInput"]
+        local = selector.apply(self.store, self.root, "factory-local-first@1", 1, initial["revision"], verify)
+        original = self.store.inspect(running["description"].split("/")[1])
+        self.assertEqual(original["selection"]["fleet"], "factory-baseline@1")
+        second_project = self.project.parent / "second"
+        second_project.mkdir()
+        second_scope = adapter.scope(second_project)
+        queued = self.store.submit(second_scope, None, original["task"], request_key="second",
+                                   assignment="second", selection_scope=self.preference)
+        self.assertEqual(queued["status"], "queued")
+        self.assertEqual(queued["selection"]["revision"], local["revision"])
+        self.assertEqual(queued["selection"]["fleet"], "factory-local-first@1")
+        self.stop(running["description"])
+        admitted = self.store.submit(second_scope, None, original["task"], request_key="second",
+                                     assignment="second", selection_scope=self.preference)
+        self.assertEqual(admitted["status"], "running")
+        self.assertEqual(admitted["selected"]["provider"], "deepseek")
 
     def test_source_and_installed_packages_resolve_the_same_catalog(self):
         source = installer.factory_seed.tool_directory(ROOT / "model-routing")
@@ -167,15 +214,15 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual((deployed / "definitions" / asset.name).read_bytes(), asset.read_bytes())
         self.assertEqual(adapter.baseline(ROOT), adapter.baseline(ROOT / "model-routing"))
         with self.assertRaisesRegex(ValueError, "select from the installed Factory plugin"):
-            adapter.select(self.store, self.project, self.catalog, None, None, None, ROOT / "model-routing")
-        self.assertIsNone(self.store.selection(self.scope))
+            adapter.verify_bindings(self.catalog, (), ROOT / "model-routing", self.project)
+        self.assertIsNone(self.store.selection(self.preference))
         released = self.root / "product-routing/definitions/roles.json"
         changed = json.loads(released.read_bytes())
         changed["task-assessment@1"]["decisions"] = "Different installed charter."
         released.write_text(json.dumps(changed))
         with self.assertRaisesRegex(ValueError, "role charter differs"):
             self.select()
-        self.assertIsNone(self.store.selection(self.scope))
+        self.assertIsNone(self.store.selection(self.preference))
 
     def test_migrates_rendered_v1_and_tracks_a_real_terminal_event_shape(self):
         self.select()
@@ -251,7 +298,7 @@ class AdapterTests(unittest.TestCase):
         self.settings.write_text(json.dumps(data))
         with self.assertRaisesRegex(ValueError, "model or endpoint differs"):
             self.select(fleet="factory-local-first@1")
-        self.assertEqual(self.store.selection(self.scope)["fleet"], "factory-baseline@1")
+        self.assertEqual(self.store.selection(self.preference)["fleet"], "factory-baseline@1")
 
     def test_flash_selection_requires_exact_messages_binding_and_thinking(self):
         original = self.settings.read_text()
@@ -301,7 +348,7 @@ class AdapterTests(unittest.TestCase):
                 catalog["fleets"][fleet]["slots"][slot]["members"].append(alternate)
                 with self.assertRaisesRegex(ValueError, "published providers"):
                     self.select(catalog, fleet=fleet)
-                self.assertEqual(self.store.selection(self.scope), selected)
+                self.assertEqual(self.store.selection(self.preference), selected)
 
     def test_private_catalog_cannot_raise_local_first_concurrency(self):
         selected = self.select()
@@ -309,7 +356,7 @@ class AdapterTests(unittest.TestCase):
         catalog["fleets"]["factory-local-first@1"]["limit"] = 2
         with self.assertRaisesRegex(ValueError, "published concurrency limit"):
             self.select(catalog, fleet="factory-local-first@1")
-        self.assertEqual(self.store.selection(self.scope), selected)
+        self.assertEqual(self.store.selection(self.preference), selected)
 
     def test_invalid_settings_and_wrong_droid_permissions_leave_current_pair_active(self):
         self.select()
@@ -319,12 +366,12 @@ class AdapterTests(unittest.TestCase):
         broken["profiles"]["routing-classifier@1"]["supports"]["role"].append("unavailable")
         with self.assertRaises(ValueError):
             self.select(broken)
-        self.assertEqual(self.store.selection(self.scope)["revision"], 1)
+        self.assertEqual(self.store.selection(self.preference)["revision"], 1)
         rendered = self.root / "droids/product-delivery.md"
         rendered.write_bytes(rendered.read_bytes().replace(b'"Execute"', b'"Edit"'))
         with self.assertRaises(ValueError):
             self.select()
-        self.assertEqual(self.store.selection(self.scope)["revision"], 1)
+        self.assertEqual(self.store.selection(self.preference)["revision"], 1)
 
     def test_linked_edit_roles_keep_v1_tools_and_accept_native_edit_alternatives(self):
         droid = (self.root / "droids/codex-code.md").read_text()
@@ -352,7 +399,7 @@ class AdapterTests(unittest.TestCase):
         self.settings.write_text('{"customModels":[{"id":"custom:chatgpt/gpt-6-luna"}]}')
         with self.assertRaisesRegex(ValueError, "shadows"):
             self.select()
-        self.assertIsNone(self.store.selection(self.scope))
+        self.assertIsNone(self.store.selection(self.preference))
 
     def test_model_inventory_checks_availability_without_filtering(self):
         model = "custom:chatgpt/gpt-6.2-astra"
@@ -761,7 +808,7 @@ class AdapterTests(unittest.TestCase):
         self.catalog["roles"]["task-assessment@1"]["decisions"] = "Changed decision authority"
         with self.assertRaisesRegex(ValueError, "role charter differs"):
             self.select()
-        self.assertEqual(self.store.selection(self.scope)["revision"], 1)
+        self.assertEqual(self.store.selection(self.preference)["revision"], 1)
 
     def test_local_capacity_and_independent_technical_review(self):
         self.select()
