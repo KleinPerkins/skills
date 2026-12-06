@@ -18,6 +18,29 @@ spec.loader.exec_module(routing)
 
 
 class RoutingTests(unittest.TestCase):
+    def test_selector_replaces_only_its_managed_link_and_is_idempotent(self):
+        with TemporaryDirectory() as directory:
+            home = Path(directory).resolve()
+            releases = home / "releases"
+            selector = routing.selector_install
+            link = home / "Applications" / selector.APP
+            old = releases / "old" / selector.APP
+            new = releases / "new" / selector.APP
+            old.mkdir(parents=True)
+            new.mkdir(parents=True)
+            selector.publish(link, old)
+            self.assertEqual(selector.previous_target(link, releases), old)
+            selector.publish(link, new)
+            inode = link.lstat().st_ino
+            selector.publish(link, new)
+            self.assertEqual(link.lstat().st_ino, inode)
+            self.assertEqual(selector.previous_target(link, releases), new)
+            self.assertTrue(old.is_dir())
+            link.unlink()
+            link.mkdir()
+            with self.assertRaisesRegex(ValueError, "Move the existing"):
+                selector.previous_target(link, releases)
+
     def test_host_aliases_render_the_package_without_provider_settings(self):
         lines = ["Custom Models:"]
         for index, label in enumerate(routing.LOCAL.values()):

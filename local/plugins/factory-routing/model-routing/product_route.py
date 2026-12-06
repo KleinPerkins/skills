@@ -16,13 +16,14 @@ import uuid
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-from factory_seed import CORE, PRODUCT_INTENTS, V1, baseline, default_selection, native_tools, product_droid
-from catalog import parse_json, resolve, validate, validate_pair
+from factory_seed import CORE, PRODUCT_INTENTS, V1, baseline, native_tools, product_droid
+from catalog import resolve, validate
 from factory_models import LOCAL, host_models, native_runtime, native_script_call, verify_deepseek, verify_linked
 from factory_sessions import (PRODUCT_MARKER, check_origin_header, check_validation, native_path, origin,
                               record_dispatch, session_header, stop_outcome, task_use_id, validation_dispatch,
                               verify_child_model, verify_return)
 from routing import open_store, state_path
+import fleet_selector
 
 
 PROGRESS_NOTICE = (
@@ -44,8 +45,8 @@ def cli_output(command):
 
 
 def check_named_fleet(catalog, known, fleet):
-    """Keep the published provider and capacity limits for the two named fleets."""
-    if fleet not in {"factory-codex@1", "factory-local-first@1"}:
+    """Keep the published provider and capacity limits for the published fleets."""
+    if fleet not in {"factory-baseline@1", "factory-codex@1", "factory-local-first@1"}:
         return
     requested = catalog["fleets"][fleet]
     published = known["fleets"][fleet]
@@ -98,36 +99,10 @@ def verify_bindings(catalog, members, plugin_root, project, *, fleet=None):
             verify_provider(droid, profile["model"], profile["permissions"],
                             Path.home() / ".factory/settings.json", cli_output, inventories)
         # A workspace or personal droid may shadow a packaged native target.
-        for parent in (project, *project.parents, Path.home()):
+        for parent in dict.fromkeys((project, *project.parents, Path.home())):
             shadow = parent / ".factory/droids" / (target + ".md")
             if shadow.is_symlink() or (shadow.exists() and shadow.read_bytes() != (plugin_root / "droids" / (target + ".md")).read_bytes()):
                 raise ValueError(f"local droid shadows the packaged binding for {target}")
-
-
-def select(store, project, catalog, fleet, router, expected, root=ROOT):
-    name = scope(project)
-    definitions = root / "product-routing/definitions"
-    if not definitions.is_dir():
-        raise ValueError("select from the installed Factory plugin after the reviewed bootstrap")
-    current = store.selection(name)
-    if catalog is None:
-        catalog = current["definitions"] if current else baseline(root, definitions)
-    initial = default_selection(definitions)
-    fleet = fleet or (current or initial)["fleet"]
-    router = router or (current or initial)["router"]
-    validate_pair(catalog, fleet, router)
-    members = {m for slot in catalog["fleets"][fleet]["slots"].values() for m in slot["members"]}
-    verify_bindings(catalog, members, root, project, fleet=fleet)
-    # Catch changes between native validation and publication, including partial switches.
-    revision = expected if expected is not None else (current["revision"] if current else 0)
-    return store.select(name, catalog, fleet=fleet, router=router, expected_revision=revision)
-
-
-def compact(record):
-    if not record:
-        return record
-    return {k: ({i: v for i, v in value.items() if i != "definitions"} if k == "selection" else value)
-            for k, value in record.items() if k not in {"definitions", "candidates", "request_digest"}}
 
 
 def charter_text(record):
@@ -145,14 +120,23 @@ def charter_text(record):
     return f"Role {role}\n" + "\n".join(lines)
 
 
+def selection_for(store, name, root):
+    current = store.selection(fleet_selector.MACHINE_SCOPE)
+    if current:
+        return current
+    if (root / "product-routing/definitions").is_dir():
+        return fleet_selector.initialize(store, root)
+    return store.selection(name)
+
+
 def context(directory):
-    if not directory or not state_path().exists():
+    if not directory:
         return None
-    selection = open_store().selection(scope(directory))
+    selection = selection_for(open_store(), scope(directory), ROOT)
     if not selection:
         return None
     rules = selection["definitions"]["routers"][selection["router"]]["rules"]
-    return (f"Product routing is active for this project with fleet {selection['fleet']}. "
+    return (f"Product routing is active on this Mac with fleet {selection['fleet']}. "
             "Preserve native Mission approval, workers and "
             "validation, the Workstream regular-agent handoff, privacy limits and operator authority. "
             "The portable hook resolves each specialist Task using the active fleet. Use the matching product droid or a v1 droid for "
@@ -171,10 +155,10 @@ def session_key(event):
 
 def remember_origin(event):
     """Remember the harness's reported relationship for cooperative dispatch checks."""
-    if not state_path().exists():
+    if not event.get("cwd"):
         return {}
-    project_scope = scope(event.get("cwd"))
-    if not open_store().selection(project_scope):
+    project_scope = scope(event["cwd"])
+    if not selection_for(open_store(), project_scope, ROOT):
         return {}
     event_name = event.get("hook_event_name")
     parent = event.get("calling_session_id")
@@ -190,11 +174,11 @@ def remember_origin(event):
 
 def child_tool_guard(event):
     """Apply a local refusal or input rewrite within Factory's own permission checks."""
-    if event.get("hook_event_name") != "PreToolUse" or not state_path().exists():
+    if event.get("hook_event_name") != "PreToolUse":
         return {}
     project_scope = scope(event.get("cwd"))
     store = open_store()
-    if not store.selection(project_scope):
+    if not selection_for(store, project_scope, ROOT):
         return {}
     # Factory supplies the transcript path. Only its bounded session_start
     # record is needed; never read prompts, messages or tool results.
@@ -263,8 +247,10 @@ def prepare(store, event, tool, selection, project, root):
     parent = session_key(event)
     use_id = task_use_id(event["session_id"], event.get("transcript_path"), tool)
     request_key = hashlib.sha256(json.dumps([parent, target, complexity, prompt]).encode()).hexdigest()
-    record = store.submit(selection["scope"], selection["definitions"], task,
-                          request_key=request_key, assignment=parent + "-" + str(uuid.uuid4()))
+    project_scope = scope(project)
+    record = store.submit(project_scope, selection["definitions"], task, request_key=request_key,
+                          assignment=parent + "-" + str(uuid.uuid4()),
+                          selection_scope=selection["scope"] if selection["scope"] != project_scope else None)
     token = record["assignment"]
     catalog = record["selection"]["definitions"]
     while record["status"] == "running":
@@ -306,8 +292,6 @@ def prepare(store, event, tool, selection, project, root):
 
 
 def handle(event, root=ROOT):
-    if not state_path().exists():
-        return {}
     hook = event.get("hook_event_name")
     if hook == "SubagentStop":
         # Factory delivers SubagentStop to the parent, including when a
@@ -338,7 +322,7 @@ def handle(event, root=ROOT):
         raise ValueError("missing native Task input")
     name = scope(event.get("cwd"))
     store = open_store()
-    selection = store.selection(name)
+    selection = selection_for(store, name, root)
     # Factory owns these two validators' tools and Mission gate results. Bind
     # each native dispatch to one child while preserving v1's serial admission.
     target = tool.get("subagent_type")
@@ -363,17 +347,6 @@ def private_catalog_directory(path):
         yield directory
     finally:
         os.close(directory)
-
-
-def read_private_catalog(path):
-    with private_catalog_directory(path) as directory:
-        fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
-        with os.fdopen(fd, encoding="utf-8") as stream:
-            info = os.fstat(stream.fileno())
-            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
-                    or info.st_mode & 0o077 or info.st_nlink != 1):
-                raise ValueError("catalog needs a private, singly linked regular file owned by this user")
-            return parse_json(stream, path)
 
 
 def export_catalog(catalog, path):
@@ -403,12 +376,18 @@ def main():
     migration = sub.add_parser("migrate-v1", help="export catalog from a v1 source or installed package")
     migration.add_argument("--plugin-root", type=Path, default=ROOT)
     migration.add_argument("--output", type=Path, help="write a new private catalog file")
-    activate = sub.add_parser("select", help="admit a catalog and activate the pair for this physical directory")
+    activate = sub.add_parser("select", help="report the migration from checkout settings to the menu bar")
     activate.add_argument("project", type=Path)
     activate.add_argument("--catalog", type=Path)
     activate.add_argument("--fleet")
     activate.add_argument("--router")
     activate.add_argument("--expected-revision", type=int)
+    sub.add_parser("fleet-status")
+    settings = sub.add_parser("fleet-apply")
+    settings.add_argument("--expected-revision", type=int, required=True)
+    settings.add_argument("--fleet")
+    settings.add_argument("--limit", type=int)
+    settings.add_argument("--restore", action="store_true")
     sub.add_parser("hook")
     sub.add_parser("guard")
     sub.add_parser("origin")
@@ -417,9 +396,17 @@ def main():
         if args.command == "migrate-v1":
             output = export_catalog(validate(baseline(args.plugin_root, CORE / "definitions")), args.output)
         elif args.command == "select":
-            catalog = read_private_catalog(args.catalog) if args.catalog else None
-            output = compact(select(open_store(), args.project.resolve(strict=True), catalog,
-                                    args.fleet, args.router, args.expected_revision))
+            raise ValueError("Fleet settings now apply to this Mac. Use the Factory Fleet Selector.")
+        elif args.command == "fleet-status":
+            output = fleet_selector.read(open_store(), ROOT)
+        elif args.command == "fleet-apply":
+            if (args.restore and (args.fleet is not None or args.limit is not None)
+                    or not args.restore and (args.fleet is None or args.limit is None)):
+                raise ValueError("Choose a fleet and limit, or restore Baseline defaults.")
+            output = fleet_selector.apply(
+                open_store(), ROOT, args.fleet, args.limit, args.expected_revision,
+                lambda catalog, members, fleet: verify_bindings(catalog, members, ROOT, Path.home(), fleet=fleet),
+                restore=args.restore)
         elif args.command == "origin":
             output = remember_origin(json.load(sys.stdin))
         elif args.command == "guard":

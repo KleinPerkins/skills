@@ -125,7 +125,8 @@ class Store:
     def assignment_catalog(self, assignment):
         return self.inspect(assignment)["selection"]["definitions"]
 
-    def select(self, scope, catalog, *, fleet=None, router=None, expected_revision=None):
+    def select(self, scope, catalog, *, fleet=None, router=None, expected_revision=None,
+               fleet_limits=None):
         _name(scope, "scope")
         validate(catalog)
         snapshot = json.loads(_json(catalog))
@@ -142,6 +143,14 @@ class Store:
             validate_pair(snapshot, fleet, router)
             record = dict(scope=scope, fleet=fleet, router=router, revision=revision + 1,
                           definitions_digest=digest, definitions=snapshot)
+            if fleet_limits is not None:
+                if not scope.endswith(":machine") or fleet not in fleet_limits:
+                    raise ValueError("machine fleet selection needs an active concurrency limit")
+                for ref, limit in fleet_limits.items():
+                    row = snapshot["fleets"].get(ref)
+                    if row is None or type(limit) is not int or not 1 <= limit <= row["limit"]:
+                        raise ValueError("invalid machine fleet concurrency")
+                record["fleet_limits"] = fleet_limits
             db.execute("INSERT OR IGNORE INTO catalogs VALUES (?, ?)", (digest, _json(snapshot)))
             db.execute("INSERT INTO selections VALUES (?, ?) ON CONFLICT(scope) DO UPDATE SET value=excluded.value",
                        (scope, _json(self._compact_selection(record))))
@@ -178,14 +187,16 @@ class Store:
         with self._transaction() as db:
             return self._begin(db, scope, catalog, task, assignment)
 
-    def _begin(self, db, scope, catalog, task, assignment):
+    def _begin(self, db, scope, catalog, task, assignment, *, selection_scope=None):
+        selection = self._get(db, "selections", "scope", selection_scope or scope)
+        if selection_scope is not None and selection:
+            catalog = selection["definitions"]
         request = self._request(scope, catalog, task)
         existing = self._get(db, "assignments", "id", assignment)
         if existing:
             if existing["request_digest"] != request:
                 raise ValueError("assignment id already belongs to a different request")
             return existing
-        selection = self._get(db, "selections", "scope", scope)
         if selection is None:
             raise ValueError("no active selection for scope")
         if _digest(catalog) != selection["definitions_digest"]:
@@ -207,12 +218,13 @@ class Store:
         # Return the same JSON-only structure as inspect(), isolated from caller mutation.
         return json.loads(_json(record))
 
-    def submit(self, scope, catalog, task, *, request_key, assignment):
+    def submit(self, scope, catalog, task, *, request_key, assignment, selection_scope=None):
         """Resume a queued request's original selection, or admit a new packet once."""
         _name(scope, "scope")
         _name(request_key, "request key")
         _name(assignment, "assignment")
-        validate(catalog)
+        if selection_scope is None:
+            validate(catalog)
         key = _digest([scope, request_key])
         with self._transaction() as db:
             pending = db.execute("SELECT assignment FROM open_requests WHERE key = ?", (key,)).fetchone()
@@ -227,7 +239,7 @@ class Store:
                 self._claim(db, record)
                 self._save(db, record)
                 return record
-            record = self._begin(db, scope, catalog, task, assignment)
+            record = self._begin(db, scope, catalog, task, assignment, selection_scope=selection_scope)
             if record["status"] in {"running", "queued"}:
                 db.execute("INSERT INTO open_requests VALUES (?, ?)", (key, assignment))
             return record
@@ -250,7 +262,19 @@ class Store:
         # Lower limits in either old or new pinned snapshots are respected.
         resource_limit = min(candidate["resource_limit"], active_resource_limit or candidate["resource_limit"])
         fleet_limit = min(fleet_limit, active_fleet_limit or fleet_limit)
-        if resource_count >= resource_limit or fleet_count >= fleet_limit:
+        # The current machine limit governs admission even for a pinned retry.
+        # Count legacy Factory reservations too, so activating a selector cannot open a second pool.
+        namespace, separator, _ = record["scope"].partition(":")
+        machine = self._get(db, "selections", "scope", namespace + ":machine") if separator else None
+        at_machine_limit = False
+        if machine and "fleet_limits" in machine:
+            prefix = namespace + ":"
+            machine_count, = db.execute(
+                "SELECT COUNT(*) FROM reservations r JOIN assignments a ON a.id = r.id "
+                "WHERE r.id != ? AND substr(json_extract(a.value, '$.scope'), 1, ?) = ?",
+                (record["assignment"], len(prefix), prefix)).fetchone()
+            at_machine_limit = machine_count >= machine["fleet_limits"][machine["fleet"]]
+        if resource_count >= resource_limit or fleet_count >= fleet_limit or at_machine_limit:
             record.update(status="queued", selected=None, reason="capacity")
         else:
             record.update(status="running", selected=candidate, reason=None)
@@ -332,7 +356,9 @@ class Store:
             self._history(old, "explicit-handoff")
             old.update(status="handed-off", successor=new_id, handoff_request=request)
             self._save(db, old)
-            new = self._begin(db, old["scope"], catalog, task, new_id)
+            selection_scope = old["selection"]["scope"]
+            new = self._begin(db, old["scope"], catalog, task, new_id,
+                              selection_scope=selection_scope if selection_scope != old["scope"] else None)
             if new["status"] == "blocked":
                 raise ValueError("handoff has no eligible candidate; prior work preserved")
             new["predecessor"] = assignment
