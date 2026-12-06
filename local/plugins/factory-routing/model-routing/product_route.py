@@ -204,12 +204,10 @@ def child_tool_guard(event):
     parent = origin(database, project_scope, sid)
     header = session_header(database, project_scope, sid, path)
     check_origin_header(project_scope, parent, header)
-    if not parent:
+    if not parent or header.get("regular_prompt_seen"):
         return {}
     if header.get("callingToolUseId") is None:
-        if not header.get("regular_prompt_seen"):
-            raise ValueError("expected a regular Factory prompt before admitting tools")
-        return {}
+        raise ValueError("expected a regular Factory prompt before admitting tools")
     parent_key = session_key({"session_id": parent})
     target, marker = header["dispatch"]
     match = PRODUCT_MARKER.fullmatch(marker)
