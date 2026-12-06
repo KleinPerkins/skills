@@ -45,6 +45,7 @@ class RoutingTests(unittest.TestCase):
         primary = workspace / "skills"
         primary.mkdir()
         (primary / "global").mkdir()
+        (primary / "global/README.md").write_text("Fixture source\n")
         source = ROOT.parents[2]
         shutil.copy2(source / "bootstrap.sh", primary)
         plugin = primary / "local/plugins/factory-routing"
@@ -60,7 +61,7 @@ class RoutingTests(unittest.TestCase):
 
         git("init", "-q", "--template=")
         git("remote", "add", "origin", "https://github.com/KleinPerkins/skills.git")
-        git("add", "bootstrap.sh", "local")
+        git("add", "bootstrap.sh", "global", "local")
         git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
             "commit", "-qm", "Factory release fixture")
         revision = git("rev-parse", "HEAD")
@@ -100,8 +101,30 @@ print(json.dumps(dict(revision=sys.argv[6],
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn("published Skills main revision", refused.stdout + refused.stderr)
         git("update-ref", "refs/remotes/origin/main", revision)
+        expected = dict(revision=revision, roles_sha256=recorded, local_model=True)
         result = subprocess.check_output(install, cwd=primary, env=env, text=True, timeout=10)
-        self.assertEqual(json.loads(result), dict(revision=revision, roles_sha256=recorded, local_model=True))
+        self.assertEqual(json.loads(result), expected)
+
+        linked = workspace / "linked Skills checkout"
+        git("worktree", "add", "--quiet", "--detach", str(linked), revision)
+        self.assertEqual(git("-C", str(linked), "rev-parse", "--show-toplevel"), str(linked))
+        self.assertEqual(git("-C", str(linked), "worktree", "list", "--porcelain").splitlines()[0],
+                         f"worktree {primary}")
+        result = subprocess.check_output(install, cwd=linked, env=env, text=True, timeout=10)
+        self.assertEqual(json.loads(result), expected)
+
+        for item, message in (("global", "durable primary worktree unavailable"),
+                              (".git", "unable to resolve the durable primary worktree")):
+            with self.subTest(missing_primary_item=item):
+                original, displaced = primary / item, workspace / "displaced"
+                original.rename(displaced)
+                try:
+                    result = subprocess.run(install, cwd=linked, env=env, capture_output=True, text=True, timeout=10)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(message, result.stderr)
+                    self.assertEqual(result.stdout, "")
+                finally:
+                    displaced.rename(original)
         direct = [sys.executable, "-I", "-B", str(plugin / "install.py"), "--apply",
                   "--revision", revision, "--source-repo", str(primary)]
         refused = subprocess.run(direct, cwd=primary, env=env, capture_output=True, text=True, timeout=10)
