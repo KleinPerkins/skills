@@ -177,8 +177,12 @@ def read_pinned_header(db, scope, sid, stream):
     return header
 
 
-def regular_prompt_seen(db, scope, sid, *, record=False):
+def ensure_regular_prompts(db):
     db.execute("CREATE TABLE IF NOT EXISTS regular_prompts (scope TEXT, sid TEXT, PRIMARY KEY (scope,sid))")
+
+
+def regular_prompt_seen(db, scope, sid, *, record=False):
+    ensure_regular_prompts(db)
     if record:
         db.execute("INSERT OR IGNORE INTO regular_prompts VALUES (?,?)", (scope, sid))
         return True
@@ -262,8 +266,13 @@ def returned_child(path, scope, parent, marker, expected_target):
     private_database(path)
     with closing(sqlite3.connect(path, timeout=5)) as db:
         has_transcripts = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='transcripts'").fetchone()
+        ensure_regular_prompts(db)
+        # A regular agent may launch its own Tasks. Its own transcript has
+        # a regular prompt identity and is ineligible as a Task result.
         rows = db.execute("SELECT o.sid,t.path FROM origins o JOIN transcripts t USING(scope,sid) "
-                          "WHERE o.scope=? AND o.parent=?", (scope, parent)).fetchall() if has_transcripts else []
+                          "LEFT JOIN regular_prompts r USING(scope,sid) "
+                          "WHERE o.scope=? AND o.parent=? AND r.sid IS NULL",
+                          (scope, parent)).fetchall() if has_transcripts else []
     matches = []
     for sid, raw in rows:
         transcript = native_path(sid, raw)

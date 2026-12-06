@@ -363,6 +363,24 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(adapter.handle(stop, self.root), {})
         self.assertEqual(self.store.inspect(marker.split("/")[1])["status"], "finished")
 
+    def test_regular_sibling_is_outside_native_task_completion(self):
+        self.select()
+        marker = self.start("product-requirements")["hookSpecificOutput"]["updatedInput"]["description"]
+        sid = str(uuid.uuid4())
+        sibling = self.parent_path.with_name(sid + ".jsonl")
+        sibling.write_text(json.dumps(dict(type="session_start", id=sid, cwd=str(self.project),
+                                          callingSessionId=self.parent_id)) + "\n")
+        event = dict(cwd=str(self.project), session_id=sid, transcript_path=str(sibling))
+        adapter.remember_origin(dict(event, hook_event_name="SessionStart", calling_session_id=self.parent_id))
+        adapter.remember_origin(dict(event, hook_event_name="UserPromptSubmit"))
+        sibling.write_text("{}\n")
+        with self.assertRaisesRegex(ValueError, "exactly one registered Factory child"):
+            self.stop(marker, task_error=None)
+        self.assertEqual(self.store.inspect(marker.split("/")[1])["status"], "running")
+        self.native_child(marker)
+        self.assertEqual(self.stop(marker, task_error=None), {})
+        self.assertEqual(self.store.inspect(marker.split("/")[1])["status"], "finished")
+
     def test_regular_mission_worker_can_start_before_its_transcript(self):
         self.select()
         sid = str(uuid.uuid4())
