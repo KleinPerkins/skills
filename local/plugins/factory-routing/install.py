@@ -22,7 +22,7 @@ sys.path.insert(0, str(SOURCE))
 sys.path.insert(0, str(SOURCE / "model-routing"))
 import factory_models
 import factory_seed
-import selector_install
+from selector_install import APP, build, previous_target, publish, verify as verify_selector
 
 LOCAL = factory_models.LOCAL
 configured_local_model = factory_models.configured_local_model
@@ -191,13 +191,13 @@ def main():
         store = Path.home() / ".local/share/factory-routing"
         plugin_dir = Path.home() / ".factory/plugins"
         selected = store / "releases" / f"{args.revision}-{content_digest}" / MARKET
-        application = selected.parent / selector_install.APP
-        app_link = home / "Applications" / selector_install.APP
+        application = selected.parent / APP
+        app_link = home / "Applications" / APP
         if args.doctor:
             verify(droid, plugin_dir, selected, files)
-            if selector_install.previous_target(app_link, store / "releases") != application.resolve(strict=True):
+            if previous_target(app_link, store / "releases") != application.resolve(strict=True):
                 raise ValueError("Factory Fleet Selector is not linked to this Skills release")
-            selector_install.verify(application, args.revision)
+            verify_selector(application, args.revision)
         else:
             selected.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             with os.fdopen(os.open(store / "writer.lock", os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600), "w") as lock:
@@ -215,8 +215,8 @@ def main():
                     raise ValueError("the staged marketplace has unexpected files")
                 if any((selected / name).read_bytes() != data for name, data in files.items()):
                     raise ValueError("the staged marketplace differs from its expected bytes")
-                previous_app = selector_install.previous_target(app_link, store / "releases")
-                selector_install.build(SOURCE / "selector", application, args.revision)
+                previous_app = previous_target(app_link, store / "releases")
+                build(SOURCE / "selector", application, args.revision)
                 before, was_installed = registered(droid, plugin_dir)
                 if before is not None and before != selected:
                     marketplace_manifest(before)
@@ -233,7 +233,7 @@ def main():
                 try:
                     change(droid, plugin_dir, selected)
                     verify(droid, plugin_dir, selected, files)
-                    selector_install.publish(app_link, application)
+                    publish(app_link, application)
                 except (OSError, ValueError, subprocess.SubprocessError):
                     current, enabled = registered(droid, plugin_dir)
                     if was_installed:

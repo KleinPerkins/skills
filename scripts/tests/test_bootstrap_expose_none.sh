@@ -128,7 +128,7 @@ done
 
 factory_preview="$(run_bootstrap --install-factory-routing --dry-run)"
 case "$factory_preview" in
-  "Would install only the Factory routing plugin through the Factory CLI.") pass "Factory selection previews only routing" ;;
+  "Would install the Factory routing plugin and the Factory Fleet Selector menu bar app.") pass "Factory selection previews only routing" ;;
   *) fail_case "Factory selection did not stay isolated" ;;
 esac
 if python3 -B -m unittest discover -s "$REPO/local/plugins/factory-routing/tests"; then

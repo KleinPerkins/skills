@@ -121,13 +121,10 @@ def charter_text(record):
 
 
 def selection_for(store, name, root):
-    current = store.selection(fleet_selector.MACHINE_SCOPE)
-    if current:
-        return current
+    # A packaged release always resolves the single shared preference.
     if (root / "product-routing/definitions").is_dir():
         return fleet_selector.initialize(store, root)
-    return store.selection(name)
-
+    return store.selection(fleet_selector.MACHINE_SCOPE) or store.selection(name)
 
 def context(directory):
     if not directory:
