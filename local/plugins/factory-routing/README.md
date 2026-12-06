@@ -83,6 +83,14 @@ tool-mode compatibility must be qualified on the installed Factory version.
 Linked editing roles keep the v1 tool names. Their model inventory may supply
 ApplyPatch or the Create and Edit pair.
 The adapter records Factory's reported root and child relationships for local matching.
+Factory launches regular Workstream agents and Mission workers with a parent session ID.
+Their normal prompt admits the regular session once its transcript agrees with the launch.
+As described in `route-work`, these agents call native Task directly for specialist work.
+Each call is a new assignment owned by the calling session and tied to its Task-call ID.
+Factory's Task children skip the regular prompt hook. For a portable Task, the adapter
+matches the child to the recorded parent, Task-call ID, and selected profile before
+admitting tools or accepting a result.
+The Task result lookup excludes regular Workstream agents and Mission workers.
 The checks compare a call with that local record and, for routed children, the parent's
 assignment. A routing hook can rewrite an existing Task input or refuse a call. Factory retains
 permission decisions and execution, including checks on paths and commands. The adapter
@@ -99,7 +107,7 @@ A stop report records `product-routing-progress/v1` with source `factory-hook` a
 routing capacity. The adapter does not store the report text as evidence. Use these records
 for routing and progress. Require repository-owned evidence and procedures for protected
 review, merge, signing, and release.
-An unrecognized session must resume or receive an ordinary root prompt before its tools can run.
+An unrecognized session must resume or receive its normal Factory prompt before its tools can run.
 The parent orchestrator keeps its own tools. [Factory subagents](https://docs.factory.com/harness/subagents)
 and [Factory hooks](https://docs.factory.com/harness/hooks) describe the two native interfaces.
 
