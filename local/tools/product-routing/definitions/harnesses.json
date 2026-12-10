@@ -145,5 +145,28 @@
       "respond"
     ],
     "settings": {}
+  },
+  "hermes-delegation@1": {
+    "adapter": "hermes-delegation",
+    "capabilities": [
+      "architecture",
+      "classify",
+      "design",
+      "implement",
+      "maintain",
+      "product-acceptance",
+      "product-delivery",
+      "product-orchestration",
+      "product-requirements",
+      "review",
+      "tooling"
+    ],
+    "permissions": [
+      "read",
+      "edit",
+      "execute",
+      "respond"
+    ],
+    "settings": {}
   }
 }

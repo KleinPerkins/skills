@@ -109,5 +109,84 @@
       "product-requirements"
     ],
     "settings": {}
+  },
+  "openai-codex-luna@1": {
+    "provider": "openai-codex",
+    "model": "gpt-6-luna",
+    "capabilities": [
+      "classify"
+    ],
+    "settings": {
+      "reasoning_effort": {
+        "type": "enum",
+        "choices": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "default": "low"
+      }
+    }
+  },
+  "openai-codex-sol@1": {
+    "provider": "openai-codex",
+    "model": "gpt-6.2-sol",
+    "capabilities": [
+      "implement",
+      "review",
+      "maintain",
+      "tooling",
+      "product-orchestration",
+      "product-delivery"
+    ],
+    "settings": {
+      "reasoning_effort": {
+        "type": "enum",
+        "choices": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "default": "medium"
+      }
+    }
+  },
+  "openai-codex-astra@1": {
+    "provider": "openai-codex",
+    "model": "gpt-6.2-astra",
+    "capabilities": [
+      "architecture",
+      "product-requirements"
+    ],
+    "settings": {
+      "reasoning_effort": {
+        "type": "enum",
+        "choices": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "default": "high"
+      }
+    }
+  },
+  "openai-codex-terra@1": {
+    "provider": "openai-codex",
+    "model": "gpt-6.1-terra",
+    "capabilities": [
+      "design",
+      "product-acceptance"
+    ],
+    "settings": {
+      "reasoning_effort": {
+        "type": "enum",
+        "choices": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "default": "medium"
+      }
+    }
   }
 }

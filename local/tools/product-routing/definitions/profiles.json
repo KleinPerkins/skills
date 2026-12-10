@@ -648,5 +648,212 @@
       "harness": {},
       "environment": {}
     }
+  },
+  "hermes-codex-orchestrator@1": {
+    "role": "orchestration@1",
+    "deployment": "openai-codex-sol@1",
+    "harness": "hermes-delegation@1",
+    "environment": "linked-codex-cloud@1",
+    "target": "codex-orchestrator",
+    "capabilities": [
+      "product-orchestration"
+    ],
+    "permissions": [
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "hermes-codex-classifier@1": {
+    "role": "task-assessment@1",
+    "deployment": "openai-codex-luna@1",
+    "harness": "hermes-delegation@1",
+    "environment": "linked-codex-cloud@1",
+    "target": "codex-classifier",
+    "capabilities": [
+      "classify"
+    ],
+    "permissions": [
+      "respond"
+    ],
+    "supports": {
+      "role": [
+        "report_style"
+      ],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "hermes-codex-engineer@1": {
+    "role": "engineering@1",
+    "deployment": "openai-codex-sol@1",
+    "harness": "hermes-delegation@1",
+    "environment": "linked-codex-cloud@1",
+    "target": "codex-engineer",
+    "capabilities": [
+      "implement",
+      "maintain",
+      "tooling"
+    ],
+    "permissions": [
+      "read",
+      "edit",
+      "execute",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "hermes-codex-reviewer@1": {
+    "role": "technical-review@1",
+    "deployment": "openai-codex-sol@1",
+    "harness": "hermes-delegation@1",
+    "environment": "linked-codex-cloud@1",
+    "target": "codex-reviewer",
+    "capabilities": [
+      "review"
+    ],
+    "permissions": [
+      "read",
+      "execute",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "hermes-codex-architect@1": {
+    "role": "investigation-architecture@1",
+    "deployment": "openai-codex-astra@1",
+    "harness": "hermes-delegation@1",
+    "environment": "linked-codex-cloud@1",
+    "target": "codex-architect",
+    "capabilities": [
+      "architecture",
+      "product-requirements"
+    ],
+    "permissions": [
+      "read",
+      "edit",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "hermes-codex-designer@1": {
+    "role": "user-experience@1",
+    "deployment": "openai-codex-terra@1",
+    "harness": "hermes-delegation@1",
+    "environment": "linked-codex-cloud@1",
+    "target": "codex-designer",
+    "capabilities": [
+      "design",
+      "product-acceptance"
+    ],
+    "permissions": [
+      "read",
+      "edit",
+      "execute",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "hermes-codex-delivery@1": {
+    "role": "release-delivery@1",
+    "deployment": "openai-codex-sol@1",
+    "harness": "hermes-delegation@1",
+    "environment": "linked-codex-cloud@1",
+    "target": "codex-delivery",
+    "capabilities": [
+      "product-delivery"
+    ],
+    "permissions": [
+      "read",
+      "execute",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
   }
 }

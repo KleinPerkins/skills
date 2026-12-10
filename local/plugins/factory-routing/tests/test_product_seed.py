@@ -155,6 +155,20 @@ class IntegratedSeed(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.validate(fixture)
 
+    def test_shared_hermes_fleet_does_not_generate_factory_droids(self):
+        from factory_seed import generated_targets
+        catalog = baseline(self.plugin)
+        hermes_refs = {
+            member
+            for slot in catalog["fleets"]["hermes-codex@1"]["slots"].values()
+            for member in slot["members"]
+        }
+        self.assertEqual(len(hermes_refs), 7)
+        without_hermes = copy.deepcopy(catalog)
+        for ref in hermes_refs:
+            del without_hermes["profiles"][ref]
+        self.assertEqual(generated_targets(catalog), generated_targets(without_hermes))
+
     def test_routing_profiles_switch_without_editing_any_charter(self):
         catalog = baseline(self.plugin)
         roles = copy.deepcopy(catalog["roles"])

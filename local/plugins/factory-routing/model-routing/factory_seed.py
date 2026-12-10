@@ -98,7 +98,10 @@ def _definition(root, name):
 
 
 def generated_targets(catalog):
-    return {profile["target"] for profile in catalog["profiles"].values()} - V1.keys()
+    return {
+        profile["target"] for profile in catalog["profiles"].values()
+        if catalog["harnesses"][profile["harness"]]["adapter"] == "factory-task"
+    } - V1.keys()
 
 
 def read_v1(plugin_root, generated=PRODUCT_INTENTS.keys()):
