@@ -648,5 +648,722 @@
       "harness": {},
       "environment": {}
     }
+  },
+  "codex-code-light@1": {
+    "role": "implementation@1",
+    "deployment": "codex-sol-effort@1",
+    "harness": "routing-local-simple-code@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-code-light",
+    "capabilities": [
+      "implement"
+    ],
+    "permissions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "low"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-code-medium@1": {
+    "role": "implementation@1",
+    "deployment": "codex-sol-effort@1",
+    "harness": "routing-local-simple-code@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-code-medium",
+    "capabilities": [
+      "implement"
+    ],
+    "permissions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "medium"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-code-heavy@1": {
+    "role": "implementation@1",
+    "deployment": "codex-sol-effort@1",
+    "harness": "routing-local-simple-code@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-code-heavy",
+    "capabilities": [
+      "implement"
+    ],
+    "permissions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "high"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-review-light@1": {
+    "role": "technical-review@1",
+    "deployment": "codex-sol-effort@1",
+    "harness": "routing-local-review@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-review-light",
+    "capabilities": [
+      "review"
+    ],
+    "permissions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "low"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-review-medium@1": {
+    "role": "technical-review@1",
+    "deployment": "codex-sol-effort@1",
+    "harness": "routing-local-review@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-review-medium",
+    "capabilities": [
+      "review"
+    ],
+    "permissions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "medium"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-review-heavy@1": {
+    "role": "technical-review@1",
+    "deployment": "codex-sol-effort@1",
+    "harness": "routing-local-review@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-review-heavy",
+    "capabilities": [
+      "review"
+    ],
+    "permissions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "high"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-maintenance-light@1": {
+    "role": "maintenance-feedback@1",
+    "deployment": "codex-sol-effort@1",
+    "harness": "product-maintenance@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-maintenance-light",
+    "capabilities": [
+      "product-maintenance"
+    ],
+    "permissions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "low"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-maintenance-medium@1": {
+    "role": "maintenance-feedback@1",
+    "deployment": "codex-sol-effort@1",
+    "harness": "product-maintenance@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-maintenance-medium",
+    "capabilities": [
+      "product-maintenance"
+    ],
+    "permissions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "medium"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-maintenance-heavy@1": {
+    "role": "maintenance-feedback@1",
+    "deployment": "codex-sol-effort@1",
+    "harness": "product-maintenance@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-maintenance-heavy",
+    "capabilities": [
+      "product-maintenance"
+    ],
+    "permissions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "high"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-delivery-light@1": {
+    "role": "release-delivery@1",
+    "deployment": "codex-sol-effort@1",
+    "harness": "product-delivery@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-delivery-light",
+    "capabilities": [
+      "product-delivery"
+    ],
+    "permissions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "low"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-delivery-medium@1": {
+    "role": "release-delivery@1",
+    "deployment": "codex-sol-effort@1",
+    "harness": "product-delivery@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-delivery-medium",
+    "capabilities": [
+      "product-delivery"
+    ],
+    "permissions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "medium"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-delivery-heavy@1": {
+    "role": "release-delivery@1",
+    "deployment": "codex-sol-effort@1",
+    "harness": "product-delivery@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-delivery-heavy",
+    "capabilities": [
+      "product-delivery"
+    ],
+    "permissions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "high"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-tooling-light@1": {
+    "role": "maintenance-feedback@1",
+    "deployment": "codex-sol-effort@1",
+    "harness": "routing-local-flint@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-tooling-light",
+    "capabilities": [
+      "maintain"
+    ],
+    "permissions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "low"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-tooling-medium@1": {
+    "role": "maintenance-feedback@1",
+    "deployment": "codex-sol-effort@1",
+    "harness": "routing-local-flint@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-tooling-medium",
+    "capabilities": [
+      "maintain"
+    ],
+    "permissions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "medium"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-tooling-heavy@1": {
+    "role": "maintenance-feedback@1",
+    "deployment": "codex-sol-effort@1",
+    "harness": "routing-local-flint@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-tooling-heavy",
+    "capabilities": [
+      "maintain"
+    ],
+    "permissions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "high"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-classifier@1": {
+    "role": "task-assessment@1",
+    "deployment": "routing-classifier-effort@1",
+    "harness": "routing-classifier@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-classifier",
+    "capabilities": [
+      "classify"
+    ],
+    "permissions": [
+      "respond"
+    ],
+    "supports": {
+      "role": [
+        "report_style"
+      ],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "low"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-orchestration@1": {
+    "role": "orchestration@1",
+    "deployment": "linked-coordinator-effort@1",
+    "harness": "product-orchestration@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-orchestration",
+    "capabilities": [
+      "product-orchestration"
+    ],
+    "permissions": [
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "medium"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-requirements@1": {
+    "role": "requirements-acceptance@1",
+    "deployment": "codex-sol-effort@1",
+    "harness": "product-requirements@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-requirements",
+    "capabilities": [
+      "product-requirements"
+    ],
+    "permissions": [
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "medium"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-requirements-heavy@1": {
+    "role": "requirements-acceptance@1",
+    "deployment": "codex-astra-effort@1",
+    "harness": "product-requirements@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-requirements-heavy",
+    "capabilities": [
+      "product-requirements"
+    ],
+    "permissions": [
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "high"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-architecture@1": {
+    "role": "investigation-architecture@1",
+    "deployment": "routing-architecture-effort@1",
+    "harness": "routing-architecture@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-architecture",
+    "capabilities": [
+      "architecture"
+    ],
+    "permissions": [
+      "edit",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "high"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-design@1": {
+    "role": "product-design@1",
+    "deployment": "routing-design-effort@1",
+    "harness": "routing-design@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-design",
+    "capabilities": [
+      "design"
+    ],
+    "permissions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "medium"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-design-heavy@1": {
+    "role": "product-design@1",
+    "deployment": "routing-design-effort@1",
+    "harness": "routing-design@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-design-heavy",
+    "capabilities": [
+      "design"
+    ],
+    "permissions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "high"
+      },
+      "harness": {},
+      "environment": {}
+    }
+  },
+  "codex-acceptance@1": {
+    "role": "user-facing-acceptance@1",
+    "deployment": "routing-design-effort@1",
+    "harness": "product-acceptance@1",
+    "environment": "factory-linked-cloud@1",
+    "target": "codex-acceptance",
+    "capabilities": [
+      "product-acceptance"
+    ],
+    "permissions": [
+      "execute",
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {
+        "reasoning_effort": "medium"
+      },
+      "harness": {},
+      "environment": {}
+    }
   }
 }

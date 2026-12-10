@@ -4,13 +4,16 @@ from factory_seed import baseline, default_selection
 from catalog import validate_pair
 
 MACHINE_SCOPE = "factory:machine"
+CODEX_V2 = "factory-codex@2"
+TIERED_ROUTER = "product-balanced@2"
 
 
 def profiles(catalog, definitions):
     defaults = default_selection(definitions)
     labels = {
         "factory-baseline@1": "Baseline",
-        "factory-codex@1": "Codex",
+        CODEX_V2: "Codex (v2)",
+        "factory-codex@1": "Codex (v1)",
         "factory-local-first@1": "Local-first",
     }
     return [
@@ -67,6 +70,10 @@ def apply(store, root, fleet, limit, expected, verify, *, restore=False):
     if current["revision"] != expected:
         raise ValueError("The fleet settings changed. Reopen the menu and try again.")
     router = current["router"]
+    if fleet == CODEX_V2:
+        router = TIERED_ROUTER
+    elif router == TIERED_ROUTER:
+        router = default_selection(definitions)["router"]
     validate_pair(catalog, fleet, router)
     members = {member for slot in catalog["fleets"][fleet]["slots"].values() for member in slot["members"]}
     verify(catalog, members, fleet)

@@ -27,6 +27,29 @@ If a requested local model is unavailable, report the model and the failure. Wai
 
 These routes use a cloud orchestrator and classifier. Keep on-device-only assignments out of this route. Start them directly in a separate Factory session with the local LM Studio model selected before entering the task. Follow the operator’s sync and tool policy.
 
+## Codex v2 assignments
+
+When the routing context selects `factory-codex@2`, send the classifier only generic signals
+and the eligible intents from that context. Use its intent and complexity as a proposal.
+Begin the specialist Task prompt with `Product intent: <intent> <light|medium|heavy>` on its
+own line. Use the usual request droid for each intent. Request `routing-local-simple-code`
+for implementation, `routing-local-review` for review, and `codex-tooling` for tooling.
+The hook replaces those request names with the selected linked GPT profile.
+
+Choose the coding and review tiers independently. Light covers mechanical, low-consequence
+work with an exact check. Medium covers standard changes with settled criteria and is the
+default. Heavy covers difficult implementation under an agreed design or review of
+consequential behavior such as recovery, permissions, and data integrity. Route an unresolved
+system contract or ownership decision to architecture. Return the settled design to
+implementation. For requirements, use medium to refine settled intent and heavy for
+conflicting interpretations or consequential tradeoffs. For interaction design, use heavy
+when the flow spans complex states, screens, or accessibility requirements.
+
+Report the dispatched profile, model, and requested reasoning effort. Report observed effort
+only if Factory provides it. Surface an unavailable model or unsupported effort.
+
+## Portable fleet execution
+
 For work with an active portable fleet, use the product-routing context emitted
 by the hook. Submit one native Task for the authorized specialist and wait for its report. The
 hook applies the scoped fleet and role charter. Select a cloud-enabled fleet only for work approved for its configured providers. If the operator selected the Codex fleet, implementation and review use linked ChatGPT. If the operator selected the local-first fleet, its cloud roles use DeepSeek and its local roles use LM Studio. For planning, requirements, user

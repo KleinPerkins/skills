@@ -16,6 +16,7 @@ _TARGET = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+\-]*\Z")
 _GROUPS = ("role", "deployment", "harness", "environment")
 _CATEGORIES = ("roles", "deployments", "harnesses", "environments",
                "profiles", "fleets", "routers")
+COMPLEXITIES = ("routine", "complex", "light", "medium", "heavy")
 
 
 def _fail(path, reason):
@@ -251,7 +252,7 @@ def validate(catalog):
             _object(rule, rule_path, ("intent", "complexity", "slot"))
             _string(rule["intent"], rule_path + ".intent", _ID)
             _string(rule["slot"], rule_path + ".slot", _ID)
-            if rule["complexity"] not in ("routine", "complex", "any"):
+            if rule["complexity"] not in (*COMPLEXITIES, "any"):
                 _fail(rule_path + ".complexity", "unknown complexity")
             key = (rule["intent"], rule["complexity"])
             if key in seen:
@@ -281,8 +282,8 @@ def choose_slot(catalog, router, task):
     definition = _reference(catalog, "routers", router, "router")
     _object(task, "task", ("intent", "complexity", "capabilities", "permissions"))
     _string(task["intent"], "task.intent", _ID)
-    if task["complexity"] not in ("routine", "complex"):
-        _fail("task.complexity", "expected routine or complex")
+    if task["complexity"] not in COMPLEXITIES:
+        _fail("task.complexity", "expected " + ", ".join(COMPLEXITIES))
     for field in ("capabilities", "permissions"):
         _strings(task[field], f"task.{field}")
     for complexity in (task["complexity"], "any"):

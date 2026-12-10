@@ -73,7 +73,7 @@ LINKED = {
 }
 
 
-def verify_linked(droid, model, permissions, settings, run, inventories=None):
+def verify_linked(droid, model, permissions, settings, run, inventories=None, *, effort=None):
     """Read Factory's model/tool inventory. Execution keeps the caller's native autonomy."""
     label = LINKED.get(model)
     if not label:
@@ -84,7 +84,7 @@ def verify_linked(droid, model, permissions, settings, run, inventories=None):
         raise ValueError("custom model shadows the linked account binding")
     # Linked models expose file editing as ApplyPatch. Native access during a
     # real task can be narrower than this read-only capability inventory.
-    verify_inventory(droid, model, label, "linked-chatgpt", permissions, run, inventories)
+    verify_inventory(droid, model, label, "linked-chatgpt", permissions, run, inventories, effort=effort)
 
 
 DEEPSEEK_FLASH = "custom:DeepSeek-V4.1-Flash-0"
@@ -148,18 +148,23 @@ def verify_deepseek(droid, model, permissions, settings, run, inventories):
     verify_inventory(droid, model, label, "deepseek", permissions, run, inventories)
 
 
-def verify_inventory(droid, model, label, provider, permissions, run, inventories):
+def verify_inventory(droid, model, label, provider, permissions, run, inventories, *, effort=None):
     required = set(native_tools(provider, permissions))
     if inventories is None:
         inventories = {}
-    if model not in inventories:
+    key = model if effort is None else (model, effort)
+    if key not in inventories:
         argv = [droid, "exec", "--model", model, "--list-tools", "--auto", "high"]
+        if effort is not None:
+            argv.extend(["--reasoning-effort", effort])
         listing = run(argv).splitlines()
         if not listing or listing[0] != "Available tools for " + label:
             raise ValueError("linked provider or model differs from the selected profile")
-        inventories[model] = {m[1] for line in listing
-                              if (m := re.fullmatch(r"\s*• ([^\s]+)(?: \(.+\))? - status: allowed", line))}
-    available = inventories[model]
+        inventories[key] = {
+            match[1] for line in listing
+            if (match := re.fullmatch(r"\s*• ([^\s]+)(?: \(.+\))? - status: allowed", line))
+        }
+    available = inventories[key]
     # Keep the v1 editing aliases in linked droids. Factory may expose the
     # same file creation and editing capability as ApplyPatch instead.
     if provider == "linked-chatgpt" and "edit" in permissions:

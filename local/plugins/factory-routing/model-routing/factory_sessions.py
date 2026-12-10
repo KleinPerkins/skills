@@ -283,6 +283,13 @@ def verify_child_model(path, selected):
     if (not isinstance(saved, dict) or saved.get("model") != selected["model"]
             or saved.get("providerLock") != expected_lock):
         raise ValueError("executing Factory child model or provider differs from its assignment")
+    requested = selected.get("settings", {}).get("deployment", {}).get("reasoning_effort")
+    actual = saved.get("reasoningEffort")
+    if requested is not None and actual is not None:
+        if actual != requested:
+            raise ValueError("executing Factory child reasoning effort differs from its assignment")
+        return actual
+    return None
 
 
 def returned_child(path, scope, parent, marker, expected_target):
@@ -318,4 +325,4 @@ def returned_child(path, scope, parent, marker, expected_target):
 
 def verify_return(path, scope, parent, marker, selected):
     child = returned_child(path, scope, parent, marker, selected["target"])
-    verify_child_model(child, selected)
+    return verify_child_model(child, selected)

@@ -231,5 +231,148 @@
         ]
       }
     }
+  },
+  "factory-codex@2": {
+    "limit": 4,
+    "slots": {
+      "classify": {
+        "role": "task-assessment@1",
+        "members": [
+          "codex-classifier@1"
+        ]
+      },
+      "design": {
+        "role": "product-design@1",
+        "members": [
+          "codex-design@1"
+        ]
+      },
+      "architecture": {
+        "role": "investigation-architecture@1",
+        "members": [
+          "codex-architecture@1"
+        ]
+      },
+      "implement": {
+        "role": "implementation@1",
+        "members": [
+          "codex-code-medium@1"
+        ]
+      },
+      "review": {
+        "role": "technical-review@1",
+        "members": [
+          "codex-review-medium@1"
+        ]
+      },
+      "maintain": {
+        "role": "maintenance-feedback@1",
+        "members": [
+          "codex-maintenance-medium@1"
+        ]
+      },
+      "orchestrate": {
+        "role": "orchestration@1",
+        "members": [
+          "codex-orchestration@1"
+        ]
+      },
+      "specify": {
+        "role": "requirements-acceptance@1",
+        "members": [
+          "codex-requirements@1"
+        ]
+      },
+      "accept": {
+        "role": "user-facing-acceptance@1",
+        "members": [
+          "codex-acceptance@1"
+        ]
+      },
+      "deliver": {
+        "role": "release-delivery@1",
+        "members": [
+          "codex-delivery-medium@1"
+        ]
+      },
+      "tooling": {
+        "role": "maintenance-feedback@1",
+        "members": [
+          "codex-tooling-medium@1"
+        ]
+      },
+      "implement-light": {
+        "role": "implementation@1",
+        "members": [
+          "codex-code-light@1"
+        ]
+      },
+      "implement-heavy": {
+        "role": "implementation@1",
+        "members": [
+          "codex-code-heavy@1"
+        ]
+      },
+      "review-light": {
+        "role": "technical-review@1",
+        "members": [
+          "codex-review-light@1"
+        ]
+      },
+      "review-heavy": {
+        "role": "technical-review@1",
+        "members": [
+          "codex-review-heavy@1"
+        ]
+      },
+      "maintain-light": {
+        "role": "maintenance-feedback@1",
+        "members": [
+          "codex-maintenance-light@1"
+        ]
+      },
+      "maintain-heavy": {
+        "role": "maintenance-feedback@1",
+        "members": [
+          "codex-maintenance-heavy@1"
+        ]
+      },
+      "deliver-light": {
+        "role": "release-delivery@1",
+        "members": [
+          "codex-delivery-light@1"
+        ]
+      },
+      "deliver-heavy": {
+        "role": "release-delivery@1",
+        "members": [
+          "codex-delivery-heavy@1"
+        ]
+      },
+      "tooling-light": {
+        "role": "maintenance-feedback@1",
+        "members": [
+          "codex-tooling-light@1"
+        ]
+      },
+      "tooling-heavy": {
+        "role": "maintenance-feedback@1",
+        "members": [
+          "codex-tooling-heavy@1"
+        ]
+      },
+      "specify-heavy": {
+        "role": "requirements-acceptance@1",
+        "members": [
+          "codex-requirements-heavy@1"
+        ]
+      },
+      "design-heavy": {
+        "role": "product-design@1",
+        "members": [
+          "codex-design-heavy@1"
+        ]
+      }
+    }
   }
 }

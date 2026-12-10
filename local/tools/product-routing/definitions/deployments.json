@@ -109,5 +109,123 @@
       "product-requirements"
     ],
     "settings": {}
+  },
+  "codex-sol-effort@1": {
+    "provider": "linked-chatgpt",
+    "model": "custom:chatgpt/gpt-6.2-sol",
+    "capabilities": [
+      "implement",
+      "maintain",
+      "product-delivery",
+      "product-maintenance",
+      "review",
+      "product-requirements"
+    ],
+    "settings": {
+      "reasoning_effort": {
+        "type": "enum",
+        "choices": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "default": "medium"
+      }
+    }
+  },
+  "routing-classifier-effort@1": {
+    "provider": "linked-chatgpt",
+    "model": "custom:chatgpt/gpt-6-luna",
+    "capabilities": [
+      "classify",
+      "product-orchestration"
+    ],
+    "settings": {
+      "reasoning_effort": {
+        "type": "enum",
+        "choices": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "default": "medium"
+      }
+    }
+  },
+  "linked-coordinator-effort@1": {
+    "provider": "linked-chatgpt",
+    "model": "custom:chatgpt/gpt-6.2-sol",
+    "capabilities": [
+      "product-orchestration"
+    ],
+    "settings": {
+      "reasoning_effort": {
+        "type": "enum",
+        "choices": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "default": "medium"
+      }
+    }
+  },
+  "codex-astra-effort@1": {
+    "provider": "linked-chatgpt",
+    "model": "custom:chatgpt/gpt-6.2-astra",
+    "capabilities": [
+      "implement",
+      "review",
+      "product-requirements"
+    ],
+    "settings": {
+      "reasoning_effort": {
+        "type": "enum",
+        "choices": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "default": "medium"
+      }
+    }
+  },
+  "routing-architecture-effort@1": {
+    "provider": "linked-chatgpt",
+    "model": "custom:chatgpt/gpt-6.2-astra",
+    "capabilities": [
+      "architecture",
+      "product-requirements"
+    ],
+    "settings": {
+      "reasoning_effort": {
+        "type": "enum",
+        "choices": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "default": "medium"
+      }
+    }
+  },
+  "routing-design-effort@1": {
+    "provider": "linked-chatgpt",
+    "model": "custom:chatgpt/gpt-5.6-terra",
+    "capabilities": [
+      "design",
+      "product-acceptance"
+    ],
+    "settings": {
+      "reasoning_effort": {
+        "type": "enum",
+        "choices": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "default": "medium"
+      }
+    }
   }
 }

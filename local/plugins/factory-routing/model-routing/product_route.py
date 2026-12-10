@@ -17,7 +17,7 @@ import uuid
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from factory_seed import CORE, PRODUCT_INTENTS, V1, baseline, native_tools, product_droid
-from catalog import resolve, validate
+from catalog import COMPLEXITIES, resolve, validate
 from factory_models import LOCAL, host_models, native_runtime, native_script_call, verify_deepseek, verify_linked
 from factory_sessions import (PRODUCT_MARKER, check_origin_header, check_validation, native_path, origin,
                               record_dispatch, session_header, stop_outcome, task_use_id, validation_dispatch,
@@ -46,7 +46,7 @@ def cli_output(command):
 
 def check_named_fleet(catalog, known, fleet):
     """Keep the published provider and capacity limits for the published fleets."""
-    if fleet not in {"factory-baseline@1", "factory-codex@1", "factory-local-first@1"}:
+    if fleet not in {"factory-baseline@1", "factory-codex@1", fleet_selector.CODEX_V2, "factory-local-first@1"}:
         return
     requested = catalog["fleets"][fleet]
     published = known["fleets"][fleet]
@@ -85,7 +85,8 @@ def verify_bindings(catalog, members, plugin_root, project, *, fleet=None):
                 or set(profile["permissions"]) != set(expected["permissions"])
                 or not set(profile["capabilities"]) <= set(expected["capabilities"])
                 or profile["resource_limit"] > expected["resource_limit"]
-                or any(profile["settings"][group] for group in ("deployment", "harness", "environment"))
+                or any(profile["settings"][group] != expected["settings"][group]
+                       for group in ("deployment", "harness", "environment"))
                 or set(profile["settings"]["role"]) - {"report_style"}
                 or profile["settings"]["role"].get("report_style", "evidence") not in ("evidence", "brief")):
             raise ValueError(f"Factory cannot apply the requested model, charter, permissions or settings for {target}")
@@ -96,8 +97,10 @@ def verify_bindings(catalog, members, plugin_root, project, *, fleet=None):
                 raise ValueError(f"local model is unavailable for {target}")
         else:
             verify_provider = {"linked-chatgpt": verify_linked, "deepseek": verify_deepseek}[expected["provider"]]
+            effort = profile["settings"]["deployment"].get("reasoning_effort")
+            kwargs = {"effort": effort} if effort is not None else {}
             verify_provider(droid, profile["model"], profile["permissions"],
-                            Path.home() / ".factory/settings.json", cli_output, inventories)
+                            Path.home() / ".factory/settings.json", cli_output, inventories, **kwargs)
         # A workspace or personal droid may shadow a packaged native target.
         for parent in dict.fromkeys((project, *project.parents, Path.home())):
             shadow = parent / ".factory/droids" / (target + ".md")
@@ -117,6 +120,10 @@ def charter_text(record):
     if report_style:
         lines.append("Report format: " + ("brief verdict and decisive evidence" if report_style == "brief"
                                          else "list each criterion with its supporting evidence"))
+    selected = record["selected"]
+    effort = selected["settings"]["deployment"].get("reasoning_effort")
+    if effort is not None:
+        lines.append(f"Requested profile {selected['profile']}, model {selected['model']}, reasoning effort {effort}.")
     return f"Role {role}\n" + "\n".join(lines)
 
 
@@ -133,12 +140,13 @@ def context(directory):
     if not selection:
         return None
     rules = selection["definitions"]["routers"][selection["router"]]["rules"]
+    tiers = "light|medium|heavy" if selection["router"] == fleet_selector.TIERED_ROUTER else "routine|complex"
     return (f"Product routing is active on this Mac with fleet {selection['fleet']}. "
             "Preserve native Mission approval, workers and "
             "validation, the Workstream regular-agent handoff, privacy limits and operator authority. "
             "The portable hook resolves each specialist Task using the active fleet. Use the matching product droid or a v1 droid for "
             "its usual job. To declare complexity, start its prompt with 'Product intent: <matching intent> "
-            "<routine|complex>' on its own line. Use generic signals only for classification. Verify the actual child "
+            f"<{tiers}>' on its own line. Use generic signals only for classification. Verify the actual child "
             "model and return the evidence to the caller. Available intents: "
             + ", ".join(sorted({r["intent"] for r in rules})) + ". " + PROGRESS_NOTICE)
 
@@ -218,7 +226,7 @@ def child_tool_guard(event):
 
 def prepare(store, event, tool, selection, project, root):
     target = tool.get("subagent_type")
-    if target not in V1 and target not in PRODUCT_INTENTS:
+    if target not in V1 and target not in PRODUCT_INTENTS and target != "codex-tooling":
         raise ValueError("use a qualified routing droid for this project's specialist assignment")
     if set(tool) - {"subagent_type", "description", "prompt"}:
         raise ValueError("portable dispatch requires a new Task with its declared model")
@@ -227,14 +235,15 @@ def prepare(store, event, tool, selection, project, root):
         raise ValueError("native Task requires a packet")
     known = baseline(root, root / "product-routing/definitions")
     native = resolve(known, target + "@1")
-    intent = PRODUCT_INTENTS[target] if target in PRODUCT_INTENTS else V1[target][1]
-    if target == "routing-local-flint":
+    if target in ("routing-local-flint", "codex-tooling"):
         intent = "tooling"
+    else:
+        intent = PRODUCT_INTENTS[target] if target in PRODUCT_INTENTS else V1[target][1]
     complexity = "complex" if target == "routing-local-complex-code" else "routine"
     if prompt.startswith("Product intent: "):
         header, _, prompt = prompt.partition("\n")
-        match = re.fullmatch(r"Product intent: ([a-z][a-z0-9-]*) (routine|complex)", header)
-        if not match or not prompt.strip():
+        match = re.fullmatch(r"Product intent: ([a-z][a-z0-9-]*) ([a-z]+)", header)
+        if not match or match[2] not in COMPLEXITIES or not prompt.strip():
             raise ValueError("invalid product intent header or missing work packet")
         if match[1] != intent:
             raise ValueError("use the droid for the requested product intent")
@@ -256,7 +265,7 @@ def prepare(store, event, tool, selection, project, root):
             verify_bindings(catalog, [selected["profile"]], root, project)
             fleet = record["selection"]["fleet"]
             explicitly_selected = (
-                (fleet == "factory-codex@1" and selected["provider"] == "linked-chatgpt")
+                (fleet in {"factory-codex@1", fleet_selector.CODEX_V2} and selected["provider"] == "linked-chatgpt")
                 or (fleet == "factory-local-first@1" and native["provider"] == "linked-chatgpt"
                     and selected["provider"] == "deepseek")
             )
@@ -304,10 +313,12 @@ def handle(event, root=ROOT):
             record = store.inspect(marker[1])
             if record["scope"] != scope(event.get("cwd")):
                 raise ValueError("native completion belongs to a different project")
+            observed_effort = None
             if record["status"] == "running":
-                verify_return(state_path().with_name("factory-session-origins.sqlite3"),
-                              record["scope"], event["session_id"], event["task_name"], record["selected"])
-            store.report_stop(marker[1], int(marker[2]), source="factory-hook", succeeded=succeeded)
+                observed_effort = verify_return(state_path().with_name("factory-session-origins.sqlite3"),
+                                                record["scope"], event["session_id"], event["task_name"], record["selected"])
+            store.report_stop(marker[1], int(marker[2]), source="factory-hook", succeeded=succeeded,
+                              observed_effort=observed_effort)
         return {}
     if hook != "PreToolUse" or event.get("tool_name") != "Task":
         return {}
@@ -391,7 +402,13 @@ def main():
     args = cli.parse_args()
     try:
         if args.command == "migrate-v1":
-            output = export_catalog(validate(baseline(args.plugin_root, CORE / "definitions")), args.output)
+            retained = args.plugin_root
+            if (retained / "model-routing").is_dir():
+                retained /= "model-routing"
+            definitions = retained / "product-routing/definitions"
+            if not definitions.is_dir():
+                definitions = CORE / "definitions"
+            output = export_catalog(validate(baseline(retained, definitions)), args.output)
         elif args.command == "select":
             raise ValueError("Fleet settings now apply to this Mac. Use the Factory Fleet Selector.")
         elif args.command == "fleet-status":
