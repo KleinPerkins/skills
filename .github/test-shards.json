@@ -61,6 +61,7 @@
         "local/tools/private-distribution/tests/cloudflare-config.test.mjs",
         "local/tools/private-distribution/tests/publisher.test.mjs",
         "local/tools/private-distribution/tests/worker.test.mjs",
+        "local/tools/product-routing/tests/test_hermes_render.py",
         "local/tools/product-routing/tests/test_product_catalog.py",
         "local/tools/product-routing/tests/test_product_store.py",
         "scripts/tests/test_ci_delivery_create_review_pr.py",

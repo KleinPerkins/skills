@@ -11,6 +11,20 @@ initial pair for an explicit opt-in; existing v1 routing remains the default unt
 that selection is activated. The Factory-specific migration reader reads the seven real
 v1 droids and composes these definitions with exact model and tool bindings.
 
+New `openai-codex-*@1` deployments use the upstream model ID and a typed
+`reasoning_effort` setting. A consuming harness binds that deployment through
+its own profile without changing the role or model record. Factory v1
+deployments carry the native IDs required by their historical droid templates.
+`reasoning-tiers.json` supplies the shared mapping from task tiers to effort
+values. The Hermes renderer combines it with the selected deployment's
+supported values and the role's default.
+
+The `hermes-codex@1` fleet binds seven Hermes profiles to the shared roles
+and deployments. The `product-consolidated@1` router maps multiple related
+intents into the engineering, architecture, and design slots. That router
+can be paired with another fleet that exposes the same slots. Profile
+references that name a Hermes target stay scoped to the Hermes adapter.
+
 For the additional lifecycle profiles, the Factory installer generates five native
 droids from their versioned profiles and charters. The orchestrator prepares a
 bounded plan and joins evidence. Delivery prepares evidence for the repository's

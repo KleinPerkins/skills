@@ -231,5 +231,52 @@
         ]
       }
     }
+  },
+  "hermes-codex@1": {
+    "limit": 4,
+    "slots": {
+      "orchestrate": {
+        "role": "orchestration@1",
+        "members": [
+          "hermes-codex-orchestrator@1"
+        ]
+      },
+      "classify": {
+        "role": "task-assessment@1",
+        "members": [
+          "hermes-codex-classifier@1"
+        ]
+      },
+      "engineer": {
+        "role": "engineering@1",
+        "members": [
+          "hermes-codex-engineer@1"
+        ]
+      },
+      "review": {
+        "role": "technical-review@1",
+        "members": [
+          "hermes-codex-reviewer@1"
+        ]
+      },
+      "architect": {
+        "role": "investigation-architecture@1",
+        "members": [
+          "hermes-codex-architect@1"
+        ]
+      },
+      "design": {
+        "role": "user-experience@1",
+        "members": [
+          "hermes-codex-designer@1"
+        ]
+      },
+      "deliver": {
+        "role": "release-delivery@1",
+        "members": [
+          "hermes-codex-delivery@1"
+        ]
+      }
+    }
   }
 }

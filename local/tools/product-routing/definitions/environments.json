@@ -20,5 +20,16 @@
       "respond"
     ],
     "settings": {}
+  },
+  "linked-codex-cloud@1": {
+    "resource": "linked-codex-cloud",
+    "limit": 4,
+    "permissions": [
+      "read",
+      "edit",
+      "execute",
+      "respond"
+    ],
+    "settings": {}
   }
 }
