@@ -79,10 +79,10 @@ class AdapterTests(unittest.TestCase):
             stream.write(json.dumps(dict(type="message", message=dict(role="assistant", content=[item]))) + "\n")
         return use_id
 
-    def start(self, target="routing-classifier"):
+    def start(self, target="routing-classifier", prompt="A generic bounded task with clear checks."):
         adapter.remember_origin(dict(hook_event_name="UserPromptSubmit", cwd=str(self.project),
                                      session_id=self.parent_id, transcript_path=str(self.parent_path)))
-        tool = dict(subagent_type=target, description="brief", prompt="A generic bounded task with clear checks.")
+        tool = dict(subagent_type=target, description="brief", prompt=prompt)
         use_id = self.record_task(tool)
         result = adapter.handle(dict(tool_name="Task", hook_event_name="PreToolUse", session_id=self.parent_id,
                                      transcript_path=str(self.parent_path), cwd=str(self.project), tool_input=tool),
@@ -165,7 +165,7 @@ class AdapterTests(unittest.TestCase):
         def verify(catalog, members, fleet):
             adapter.verify_bindings(catalog, members, self.root, self.project, fleet=fleet)
         initial = selector.read(self.store, self.root)
-        self.assertEqual(initial["limits"], {"factory-baseline@1": 4, "factory-codex@1": 4,
+        self.assertEqual(initial["limits"], {"factory-baseline@1": 4, "factory-codex@1": 4, "factory-codex@2": 4,
                                              "factory-local-first@1": 1})
         codex = selector.apply(self.store, self.root, "factory-codex@1", 2, initial["revision"], verify)
         for fleet, limit, revision in (
@@ -277,6 +277,63 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(call["subagent_type"], dispatched)
             self.assertEqual(record["selected"]["model"], model)
             self.stop(call["description"])
+
+    def apply_codex_v2(self):
+        selector = adapter.fleet_selector
+        initial = selector.read(self.store, self.root)
+        return selector.apply(
+            self.store, self.root, "factory-codex@2", 4, initial["revision"],
+            lambda catalog, members, fleet: adapter.verify_bindings(catalog, members, self.root, self.project, fleet=fleet))
+
+    def test_codex_v2_pairs_tiered_router_and_pins_the_requested_effort(self):
+        selected = self.apply_codex_v2()
+        self.assertEqual(self.store.selection(self.preference)["router"], "product-balanced@2")
+        for target, intent, tier, expected_droid, model, effort in (
+            ("routing-local-simple-code", "implement", "light", "codex-code-light", "gpt-6.2-sol", "low"),
+            ("routing-local-simple-code", "implement", "medium", "codex-code-medium", "gpt-6.2-sol", "medium"),
+            ("routing-local-complex-code", "implement", "heavy", "codex-code-heavy", "gpt-6.2-sol", "high"),
+            ("routing-local-review", "review", "light", "codex-review-light", "gpt-6.2-sol", "low"),
+            ("routing-local-review", "review", "medium", "codex-review-medium", "gpt-6.2-sol", "medium"),
+            ("routing-local-review", "review", "heavy", "codex-review-heavy", "gpt-6.2-sol", "high"),
+            ("product-requirements", "specify", "medium", "codex-requirements", "gpt-6.2-sol", "medium"),
+            ("product-requirements", "specify", "heavy", "codex-requirements-heavy", "gpt-6.2-astra", "high"),
+            ("routing-architecture", "architecture", "heavy", "codex-architecture", "gpt-6.2-astra", "high"),
+            ("routing-classifier", "classify", "light", "codex-classifier", "gpt-6-luna", "low"),
+            ("codex-tooling", "tooling", "heavy", "codex-tooling-heavy", "gpt-6.2-sol", "high"),
+        ):
+            with self.subTest(intent=intent, tier=tier):
+                call = self.start(target, f"Product intent: {intent} {tier}\nA bounded task.")["hookSpecificOutput"]["updatedInput"]
+                record = self.store.inspect(call["description"].split("/")[1])
+                self.assertEqual(call["subagent_type"], expected_droid)
+                self.assertEqual(record["selected"]["model"], "custom:chatgpt/" + model)
+                self.assertEqual(record["selected"]["settings"]["deployment"], {"reasoning_effort": effort})
+                droid = (self.root / "droids" / (expected_droid + ".md")).read_text()
+                self.assertIn(f'reasoningEffort: "{effort}"\n', droid)
+                self.stop(call["description"])
+        call = self.start("routing-local-review")["hookSpecificOutput"]["updatedInput"]
+        self.assertEqual(call["subagent_type"], "codex-review-medium")
+        adapter.fleet_selector.apply(self.store, self.root, None, None, selected["revision"],
+                                     lambda *args: None, restore=True)
+        self.assertEqual(self.store.selection(self.preference)["router"], "product-balanced@1")
+        self.stop(call["description"])
+
+    def test_codex_v2_observed_effort_is_verified_and_recorded(self):
+        self.apply_codex_v2()
+        call = self.start("routing-local-review", "Product intent: review heavy\nCheck failure paths.")[
+            "hookSpecificOutput"]["updatedInput"]
+        marker = call["description"]
+        settings = self.native_child(marker).with_suffix(".settings.json")
+        saved = json.loads(settings.read_bytes())
+        settings.write_text(json.dumps(dict(saved, reasoningEffort="low")))
+        with self.assertRaisesRegex(ValueError, "effort differs"):
+            self.stop(marker, task_result="Returned evidence")
+        assignment = marker.split("/")[1]
+        self.assertEqual(self.store.inspect(assignment)["status"], "running")
+        settings.write_text(json.dumps(dict(saved, reasoningEffort="high")))
+        self.stop(marker, task_result="Returned evidence")
+        record = self.store.inspect(assignment)
+        self.assertEqual(record["status"], "finished")
+        self.assertEqual(record["observed_reasoning_effort"], "high")
 
     def test_local_first_dispatches_deepseek_and_keeps_local_coding(self):
         self.select(fleet="factory-local-first@1")

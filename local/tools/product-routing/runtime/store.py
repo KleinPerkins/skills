@@ -308,7 +308,7 @@ class Store:
             self._save(db, record)
             return record
 
-    def _terminal(self, assignment, expected_attempt, status, *, report_source=None):
+    def _terminal(self, assignment, expected_attempt, status, *, report_source=None, observed_effort=None):
         with self._transaction() as db:
             record = self._guard(db, assignment, expected_attempt, allow_terminal=True)
             if record["status"] == status:
@@ -325,6 +325,8 @@ class Store:
             if report_source is not None:
                 record["progress"] = {"schema": "product-routing-progress/v1", "source": report_source,
                                       "outcome": status}
+                if observed_effort is not None:
+                    record["observed_reasoning_effort"] = observed_effort
             self._save(db, record)
             return record
 
@@ -335,13 +337,16 @@ class Store:
         """Release only after the caller confirms the dispatched packet stopped."""
         return self._terminal(assignment, expected_attempt, "abandoned")
 
-    def report_stop(self, assignment, expected_attempt, *, source, succeeded):
+    def report_stop(self, assignment, expected_attempt, *, source, succeeded, observed_effort=None):
         """Record a harness report as local progress and release routing capacity."""
         _name(source, "report source")
         if type(succeeded) is not bool:
             raise ValueError("reported outcome must be a boolean")
+        if observed_effort is not None:
+            _name(observed_effort, "reported reasoning effort")
         status = "finished" if succeeded else "abandoned"
-        return self._terminal(assignment, expected_attempt, status, report_source=source)
+        return self._terminal(assignment, expected_attempt, status, report_source=source,
+                              observed_effort=observed_effort)
 
     def handoff(self, assignment, expected_attempt, catalog, task):
         validate(catalog)

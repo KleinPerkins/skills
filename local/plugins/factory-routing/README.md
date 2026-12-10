@@ -77,6 +77,18 @@ and when it receives a result.
 The selected fleet applies to portable role assignments. Factory's native session
 and Mission defaults are configured separately.
 
+**Codex (v2)** selects `factory-codex@2` and `product-balanced@2` together.
+The fleet pairs Sol with low, medium, or high effort for implementation and review.
+Medium is the default. Requirements use Sol medium for settled intent and Astra high
+for ambiguous requirements. Architecture uses Astra high, visual design uses Terra
+medium or high, and classification uses Luna low. The Codex v1 preference remains
+available in the menu. Applying a new preference takes effect for new assignments.
+
+The adapter pins effort in the generated droid and checks it when Factory reports
+the child's effort. Assignment inspection shows the requested deployment setting and
+adds `observed_reasoning_effort` when the matched child reports it at completion.
+Qualify the linked model and effort on the installed Factory version before rollout.
+
 The adapter validates the Factory-signed desktop Droid executable and its qualified version (1.28.0) before dispatch. The signature identifies the executable. Local routing assumes cooperation by processes running under the operator’s login. A process with that access can imitate hook events and session files, including matching parent and Task records. Those records carry routing and progress only. Protected review, merge, signing, and release require evidence issued or checked by the repository’s own process.
 
 Factory includes skill loading and task-list tools in native droids. The plugin checks
