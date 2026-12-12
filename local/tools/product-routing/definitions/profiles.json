@@ -1,4 +1,32 @@
 {
+  "deepseek-reviewer@1": {
+    "role": "technical-review@1",
+    "deployment": "deepseek-v4-pro@1",
+    "harness": "protected-review@1",
+    "environment": "protected-review-cloud@1",
+    "target": "deepseek-reviewer",
+    "capabilities": [
+      "review"
+    ],
+    "permissions": [
+      "read",
+      "respond"
+    ],
+    "supports": {
+      "role": [],
+      "deployment": [
+        "reasoning_effort"
+      ],
+      "harness": [],
+      "environment": []
+    },
+    "settings": {
+      "role": {},
+      "deployment": {},
+      "harness": {},
+      "environment": {}
+    }
+  },
   "routing-architecture@1": {
     "role": "investigation-architecture@1",
     "deployment": "routing-architecture@1",
