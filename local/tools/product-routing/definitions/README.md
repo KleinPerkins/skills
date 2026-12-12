@@ -45,3 +45,8 @@ remain symbolic model identities until the existing installer renders them from
 the host-verified LM Studio registrations. Rendered local custom IDs are retained
 only in the operator's private catalog, and Factory admission verifies the actual
 provider/model/tool combination before dispatch.
+
+The standalone `deepseek-reviewer@1` profile binds `technical-review@1` to
+DeepSeek V4 Pro and the portable protected review protocol. It has no fleet
+membership. The [Hermes service binding](../../../../docs/runbooks/hermes-protected-review.md)
+uses only the broker packet and returns evidence to the repository's signer.

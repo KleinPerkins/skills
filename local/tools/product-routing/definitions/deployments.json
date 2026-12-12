@@ -1,4 +1,20 @@
 {
+  "deepseek-v4-pro@1": {
+    "provider": "deepseek",
+    "model": "deepseek-v4-pro",
+    "capabilities": [
+      "review"
+    ],
+    "settings": {
+      "reasoning_effort": {
+        "type": "enum",
+        "choices": [
+          "high"
+        ],
+        "default": "high"
+      }
+    }
+  },
   "routing-architecture@1": {
     "provider": "linked-chatgpt",
     "model": "custom:chatgpt/gpt-6.2-astra",

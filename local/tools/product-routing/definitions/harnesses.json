@@ -1,4 +1,15 @@
 {
+  "protected-review@1": {
+    "adapter": "review-agent",
+    "capabilities": [
+      "review"
+    ],
+    "permissions": [
+      "read",
+      "respond"
+    ],
+    "settings": {}
+  },
   "routing-architecture@1": {
     "adapter": "factory-task",
     "capabilities": [
