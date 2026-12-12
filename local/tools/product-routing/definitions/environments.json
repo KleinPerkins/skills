@@ -1,4 +1,13 @@
 {
+  "protected-review-cloud@1": {
+    "resource": "protected-review-cloud",
+    "limit": 1,
+    "permissions": [
+      "read",
+      "respond"
+    ],
+    "settings": {}
+  },
   "factory-local@1": {
     "resource": "factory-lm-studio",
     "limit": 1,
