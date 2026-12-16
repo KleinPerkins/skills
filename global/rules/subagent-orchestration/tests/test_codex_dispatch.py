@@ -287,6 +287,36 @@ class CollaborationTests(unittest.TestCase):
         self.assertEqual(r["schema"], "codex-work-decision/v2")
         self.assertEqual(r["native_tool"], "collaboration.spawn_agent")
 
+    def test_persistent_is_offer_evidence_only(self):
+        req = collaboration_envelope(2, "assure")
+        baseline = self.plan(req)
+        req["evidence"]["models"].append(
+            {"model": "gpt-6.3-astra", "efforts": ["high", "ultra", "persistent"]})
+        result = self.plan(req)
+        self.assertEqual(result["status"], "ready")
+        self.assertEqual(result["dispatch"], baseline["dispatch"])
+        self.assertNotEqual(result["evidence_sha256"], baseline["evidence_sha256"])
+        self.assertEqual(n.refresh({
+            k: req[k] for k in ("context", "evidence")}, now=NOW)["available"], n.policy()["routes"])
+        req["override"] = dict(model="gpt-6.3-astra", effort="persistent", reason="test")
+        with self.assertRaises(n.Invalid):
+            self.plan(req)
+        req["override"] = None
+        for model in req["evidence"]["models"]:
+            if model["model"] == result["selected"]["model"]:
+                model["efforts"] = ["persistent"]
+        with self.assertRaisesRegex(n.Invalid, "unavailable"):
+            self.plan(req)
+
+    def test_reject_invalid_extra_efforts_and_legacy_persistent(self):
+        for build, efforts in ((envelope, ["persistent"]),
+                               (collaboration_envelope, ["future"]),
+                               (collaboration_envelope, ["persistent", "persistent"])):
+            req = build()
+            req["evidence"]["models"][0]["efforts"].extend(efforts)
+            with self.assertRaisesRegex(n.Invalid, "invalid native efforts"):
+                self.plan(req)
+
     def test_exact_current_arguments_and_all_band_routes(self):
         expected = [("gpt-6-luna", "low"), ("gpt-6.1-sol", "medium"),
                     ("gpt-6.1-sol", "high"), ("gpt-6-astra", "high")]

@@ -170,11 +170,13 @@ def evidence(ev, ctx, now):
     # Exact JSON comparison also distinguishes boolean true from integer 1.
     require(digest(ev["contract"]) == digest(NATIVE_PROFILES[ev["tool"]]["contract"]), "unsupported native contract")
     require(isinstance(ev["models"], list) and bool(ev["models"]), "native offers absent")
+    # Advertised capabilities are evidence, not permission to route to them.
+    offered_efforts = EFFORTS | {"persistent"} if ev["tool"] == COLLABORATION_TOOL else EFFORTS
     names = []
     for m in ev["models"]:
         closed(m, "model efforts", "native model")
         label(m["model"], "model")
-        require(isinstance(m["efforts"], list) and bool(m["efforts"]) and all(isinstance(x, str) and x in EFFORTS for x in m["efforts"]) and len(m["efforts"]) == len(set(m["efforts"])), "invalid native efforts")
+        require(isinstance(m["efforts"], list) and bool(m["efforts"]) and all(isinstance(x, str) and x in offered_efforts for x in m["efforts"]) and len(m["efforts"]) == len(set(m["efforts"])), "invalid native efforts")
         names.append(m["model"])
     require(len(names) == len(set(names)), "duplicate model")
 
