@@ -170,11 +170,13 @@ def evidence(ev, ctx, now):
     # Exact JSON comparison also distinguishes boolean true from integer 1.
     require(digest(ev["contract"]) == digest(NATIVE_PROFILES[ev["tool"]]["contract"]), "unsupported native contract")
     require(isinstance(ev["models"], list) and bool(ev["models"]), "native offers absent")
+    # Advertised capabilities are evidence, not permission to route to them.
+    offered_efforts = EFFORTS | {"persistent"} if ev["tool"] == COLLABORATION_TOOL else EFFORTS
     names = []
     for m in ev["models"]:
         closed(m, "model efforts", "native model")
         label(m["model"], "model")
-        require(isinstance(m["efforts"], list) and bool(m["efforts"]) and all(isinstance(x, str) and x in EFFORTS for x in m["efforts"]) and len(m["efforts"]) == len(set(m["efforts"])), "invalid native efforts")
+        require(isinstance(m["efforts"], list) and bool(m["efforts"]) and all(isinstance(x, str) and x in offered_efforts for x in m["efforts"]) and len(m["efforts"]) == len(set(m["efforts"])), "invalid native efforts")
         names.append(m["model"])
     require(len(names) == len(set(names)), "duplicate model")
 
@@ -232,6 +234,12 @@ def plan(envelope, now=None):
         require(old["override"] == override, "continuation override changed")
         if old["status"] == "retryable":
             require(old["assessment"] == a, "retry assessment changed")
+            # The saved choice can be stronger after review routing or escalation.
+            retry_rank = old.get("rank")
+            require(type(retry_rank) is int and rank <= retry_rank < len(p["routes"])
+                    and old.get("selected") == p["routes"][retry_rank]
+                    and (override is None or retry_rank == rank),
+                    "retry route does not match approved policy")
             availability_used = old["availability_used"]
             quality_used = old["quality_used"]
             require(availability_used == 1, "availability budget exhausted")
@@ -239,7 +247,7 @@ def plan(envelope, now=None):
                 require(digest(ev) != old["evidence_sha256"], "fresh native evidence required")
             if now < old["retry_at"]:
                 return profile_result(ev["tool"], "waiting", retry_at=old["retry_at"], continuation=seal(old))
-            rank, selected = old["rank"], old["selected"]
+            rank, selected = retry_rank, copy.deepcopy(p["routes"][retry_rank])
         elif old["status"] == "escalatable":
             require(override is None, "explicit override cannot auto-escalate")
             require(old["quality_used"] == 0, "quality budget exhausted")

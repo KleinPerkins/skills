@@ -61,7 +61,12 @@ one profile's arguments into another. Each contract is a closed JSON object:
 
 `fork_turns_fresh_value` records the caller's observation of the supported fresh
 context value; it is evidence metadata, never a native tool argument. Models is
-the complete live tool list of model/efforts objects. Bind evidence to the current
+the complete live tool list of model/efforts objects. The collaboration profile
+accepts `persistent` as an advertised effort. Keep it in the evidence even for
+models outside the routing policy. It cannot be selected by a route, override
+or retry. Retries recheck the saved pair against its policy rank, the assessed
+minimum and any explicit override. The legacy profile keeps its existing
+vocabulary. Bind evidence to the current
 native schema and ordinary unpinned role; do not copy an old observation. Unknown
 build is a visible limitation; activation additionally needs a known host build.
 An evidence observation expires after 900 seconds. API lists are not native proof.
