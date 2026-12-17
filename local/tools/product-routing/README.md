@@ -8,7 +8,7 @@ Product routing turns an authorized work packet into a versioned assignment. The
 | --- | --- | --- |
 | Reusable role charters, profiles, deployments, harness and environment definitions, fleets, routing policies and suggested defaults | Versioned JSON under this tool’s `definitions/` | Any adapter, the CLI, CI |
 | Catalog validation, preference changes, allocation and assignment history | This tool’s `runtime/` | Adapter code and the standalone CLI |
-| Translation to native model IDs, tool permissions, invocation and completion events | The implementing adapter. Factory owns `local/plugins/factory-routing/model-routing/` | That harness’s installer, hooks and skill |
+| Translation to native model IDs, tool permissions, invocation and completion events | The implementing adapter. Factory uses `local/plugins/factory-routing/model-routing/` and Hermes uses `adapters/hermes/`. | The harness’s native entry points |
 | Machine-specific model IDs and provider credentials | Existing provider or harness configuration. A migration reads model identities and declared tools | The matching adapter |
 | An operator-maintained catalog | An explicitly selected private JSON file, conventionally under `~/.config/product-routing/` | The admission command |
 | Active fleet/router per scope and the configuration pinned to each assignment | A private SQLite database under `$XDG_STATE_HOME/product-routing/`, defaulting to `~/.local/state/product-routing/` | All local clients using the same state directory |
@@ -20,6 +20,13 @@ Skills already owns the v1 implementation and can ship a matching adapter and co
 The core has no Factory import and launches no agents. A second harness can import the same resolver and consume the same private state. The Factory installation packages a read-only projection from the same Skills commit. Changing a hook, adding a skill, or upgrading a plugin cache does not update scoped preferences. A standalone capability repository becomes worthwhile when a second shipping adapter needs independent releases. The versioned catalog and CLI form the extraction boundary.
 
 For example, changing which profile handles independent review is a catalog or scoped selection change. Adding a Factory event that invokes review belongs in the adapter. A CLI, skill, or future discovery entry point can list the same roles and inspect the same selection without maintaining another model table. An adapter owns admission into its namespaced scope so it can check the actual runtime.
+
+The [Hermes Codex fleet](../../../docs/runbooks/hermes-codex-routing.md) demonstrates
+seven named profiles and task-level effort selection from the same catalog.
+The renderer uses the role and deployment records and derives native model
+options, profile settings, and delegation instructions. Hermes owns dispatch
+and its native assignment state. This adapter renders an offline bundle for
+review and staging.
 
 ## Operator workflow
 
