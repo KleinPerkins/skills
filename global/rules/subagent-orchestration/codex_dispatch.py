@@ -234,6 +234,12 @@ def plan(envelope, now=None):
         require(old["override"] == override, "continuation override changed")
         if old["status"] == "retryable":
             require(old["assessment"] == a, "retry assessment changed")
+            # The saved choice can be stronger after review routing or escalation.
+            retry_rank = old.get("rank")
+            require(type(retry_rank) is int and rank <= retry_rank < len(p["routes"])
+                    and old.get("selected") == p["routes"][retry_rank]
+                    and (override is None or retry_rank == rank),
+                    "retry route does not match approved policy")
             availability_used = old["availability_used"]
             quality_used = old["quality_used"]
             require(availability_used == 1, "availability budget exhausted")
@@ -241,7 +247,7 @@ def plan(envelope, now=None):
                 require(digest(ev) != old["evidence_sha256"], "fresh native evidence required")
             if now < old["retry_at"]:
                 return profile_result(ev["tool"], "waiting", retry_at=old["retry_at"], continuation=seal(old))
-            rank, selected = old["rank"], old["selected"]
+            rank, selected = retry_rank, copy.deepcopy(p["routes"][retry_rank])
         elif old["status"] == "escalatable":
             require(override is None, "explicit override cannot auto-escalate")
             require(old["quality_used"] == 0, "quality budget exhausted")

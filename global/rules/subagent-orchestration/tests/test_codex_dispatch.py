@@ -409,6 +409,36 @@ class CollaborationTests(unittest.TestCase):
         req["evidence"]["models"][0]["efforts"] = ["high"]
         with self.assertRaisesRegex(n.Invalid, "no substitution"): self.plan(req)
 
+    def test_retry_rechecks_saved_route_against_policy(self):
+        req = collaboration_envelope(2, "assure")
+        req["evidence"]["models"].append(
+            {"model": "gpt-6.3-astra", "efforts": ["high", "persistent"]})
+        rejected = self.observe(self.plan(req), "prelaunch-rejected")
+        routes = n.policy()["routes"]
+        # A checksum binds bytes, but does not establish eligibility.
+        for rank, selected in (
+            (2, {"model": "gpt-6.3-astra", "effort": "persistent"}),
+            (2, routes[3]), (1, routes[1]), (-1, routes[-1]),
+            (len(routes), routes[2]), (2.0, routes[2]),
+        ):
+            req["continuation"] = n.seal(dict(rejected, rank=rank, selected=selected))
+            with self.subTest(rank=rank, selected=selected), self.assertRaisesRegex(
+                    n.Invalid, "retry route"):
+                self.plan(req, NOW + 60)
+        req["continuation"] = rejected
+        self.assertEqual(self.plan(req, NOW + 60)["selected"], rejected["selected"])
+
+    def test_retry_preserves_an_explicit_approved_pair(self):
+        req = collaboration_envelope(2)
+        routes = n.policy()["routes"]
+        req["override"] = dict(routes[3], reason="approved test override")
+        rejected = self.observe(self.plan(req), "prelaunch-rejected")
+        req["continuation"] = n.seal(dict(rejected, rank=4, selected=routes[4]))
+        with self.assertRaisesRegex(n.Invalid, "retry route"):
+            self.plan(req, NOW + 60)
+        req["continuation"] = rejected
+        self.assertEqual(self.plan(req, NOW + 60)["selected"], routes[3])
+
     def test_current_availability_retry_waits_and_cannot_reset(self):
         req = collaboration_envelope()
         rejected = self.observe(self.plan(req), "prelaunch-rejected")
