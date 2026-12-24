@@ -291,5 +291,65 @@
       "boundary": "Stop and ask the product manager about a new priority, product tradeoff or request for coding/review outside this assignment"
     },
     "settings": {}
+  },
+  "engineering@1": {
+    "outcome": "Implement accepted changes, maintain existing behavior, and deliver bounded tooling.",
+    "invoke": "An approved engineering packet has settled acceptance checks.",
+    "inputs": [
+      "approved requirement and checks",
+      "isolated workspace",
+      "repository instructions"
+    ],
+    "decisions": "Choose implementation and verification techniques within agreed scope. Escalate unsettled requirements or system contracts.",
+    "actions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "evidence": [
+      "exact candidate revision or artifact",
+      "behavior and failure-case results",
+      "remaining risks"
+    ],
+    "completion": "The candidate and reproducible checks are ready for independent technical review.",
+    "escalation": "missing isolation, unavailable provider or a material product decision",
+    "handoff": "independent technical review via orchestration",
+    "examples": {
+      "success": "Implement theme persistence in a disposable checkout and pass its restart and write-failure checks.",
+      "handoff": "Return the scoped evidence packet to independent technical review via orchestration",
+      "boundary": "Stop and ask the product manager about missing isolation, unavailable provider or a material product decision"
+    },
+    "settings": {}
+  },
+  "user-experience@1": {
+    "outcome": "Design user interactions and evaluate the user journey against agreed behavior.",
+    "invoke": "An approved packet needs interaction design, visual inspection, or user-facing acceptance evidence.",
+    "inputs": [
+      "approved acceptance examples",
+      "platform constraints",
+      "permitted visual references"
+    ],
+    "decisions": "Propose interaction choices within the brief and document user-facing evidence. Escalate changes to acceptance intent or material tradeoffs.",
+    "actions": [
+      "edit",
+      "execute",
+      "read",
+      "respond"
+    ],
+    "evidence": [
+      "editable design artifact",
+      "observed render or explicit visual blocker",
+      "accessibility and state notes"
+    ],
+    "completion": "The implementer has normal, empty, loading, error and success behavior plus applicable visual evidence.",
+    "escalation": "a changed product tradeoff or missing permission to inspect a required render",
+    "handoff": "implementation and user-facing acceptance",
+    "examples": {
+      "success": "Design the theme switch's focus state and inspect its actual render before handing off.",
+      "handoff": "Return the scoped evidence packet to implementation and user-facing acceptance",
+      "boundary": "Stop and ask the product manager about a changed product tradeoff or missing permission to inspect a required render"
+    },
+    "settings": {}
   }
 }
