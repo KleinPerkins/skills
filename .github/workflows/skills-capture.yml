@@ -1,0 +1,147 @@
+{
+  "name": "Skills capture only",
+  "run-name": "skills-review:${{ github.event.number }}:${{ github.event.pull_request.head.sha }}",
+  "on": {
+    "pull_request_target": {
+      "types": [
+        "opened",
+        "synchronize"
+      ],
+      "branches": [
+        "main"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read",
+    "actions": "read",
+    "checks": "read",
+    "pull-requests": "read",
+    "issues": "read"
+  },
+  "concurrency": {
+    "group": "skills-capture-${{ github.event.number }}",
+    "cancel-in-progress": false
+  },
+  "jobs": {
+    "guard": {
+      "name": "Capture guard",
+      "if": "vars.SKILLS_CONTROLLED_CAPTURE == 'one-draft-v1' && github.repository_id == '1461925043' && github.run_attempt == 1 && github.event.pull_request.draft && github.event.sender.id == 49759187 && github.event.pull_request.head.repo.id == 1461925043 && github.event.pull_request.head.ref == 'review/skills-inventory-warning'",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 8,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "ref": "${{ github.event.pull_request.base.sha }}",
+            "path": "guard",
+            "persist-credentials": false,
+            "fetch-depth": 0
+          }
+        },
+        {
+          "name": "Capture guard",
+          "working-directory": "guard",
+          "env": {
+            "CI_READ_TOKEN": "${{ github.token }}"
+          },
+          "run": "python3 -I -B scripts/capture_driver.py guard"
+        }
+      ]
+    },
+    "stock": {
+      "name": "Factory publish",
+      "needs": "guard",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 50,
+      "permissions": {
+        "contents": "read",
+        "actions": "read",
+        "checks": "read",
+        "pull-requests": "read",
+        "issues": "read",
+        "id-token": "write"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "ref": "${{ github.event.pull_request.base.sha }}",
+            "persist-credentials": false,
+            "fetch-depth": 0
+          }
+        },
+        {
+          "name": "Capture recheck",
+          "env": {
+            "CI_READ_TOKEN": "${{ github.token }}"
+          },
+          "run": "python3 -I -B scripts/capture_driver.py recheck"
+        },
+        {
+          "name": "Prepare private results",
+          "run": "mkdir -m 700 -- \"$RUNNER_TEMP/skills-stock\""
+        },
+        {
+          "name": "Factory original",
+          "uses": "Factory-AI/droid-action@035954f0d86a72304d87a75a8625aa34699e1274",
+          "with": {
+            "factory_api_key": "${{ secrets.FACTORY_API_KEY }}",
+            "automatic_review": "true",
+            "automatic_security_review": "false",
+            "review_model": "anthropic-latest-balanced",
+            "reasoning_effort": "medium",
+            "review_drafts": "true",
+            "review_auto_triggers": "opened,synchronize",
+            "review_candidates_path": "${{ runner.temp }}/skills-stock/review_candidates.json",
+            "review_validated_path": "${{ runner.temp }}/skills-stock/review_validated.json",
+            "review_badges": "text",
+            "include_suggestions": "false",
+            "include_agent_prompts": "false",
+            "review_category_chips": "false",
+            "review_summary": "comment",
+            "review_summary_sections": "verdict,findings,details",
+            "review_severity_threshold": "P2",
+            "review_ignore_paths": "[]",
+            "review_incremental": "false",
+            "review_auto_resolve": "false",
+            "review_reactions": "false",
+            "review_check_run": "false",
+            "fail_on_severity": "off",
+            "review_diagram": "off",
+            "show_full_output": "false",
+            "show_dropped_findings": "false",
+            "upload_debug_artifacts": "false",
+            "auto_fix": "false",
+            "fix_mode": "off",
+            "retry_mode": "off",
+            "review_suggest_reviewers": "false",
+            "review_pre_merge_checks": "[]"
+          }
+        },
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "ref": "${{ github.event.pull_request.base.sha }}",
+            "path": "observer",
+            "persist-credentials": false,
+            "fetch-depth": 0
+          }
+        },
+        {
+          "name": "Capture observe",
+          "working-directory": "observer",
+          "env": {
+            "CI_READ_TOKEN": "${{ github.token }}"
+          },
+          "run": "python3 -I -B scripts/capture_driver.py observe"
+        },
+        {
+          "if": "always()",
+          "name": "Discard transient files",
+          "run": "rm -f -- \"$RUNNER_TEMP/skills-stock/review_candidates.json\" \"$RUNNER_TEMP/skills-stock/review_validated.json\""
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "title": "Clarify the Skills inventory warning boundary",
+  "brief": "## Goal and intent\nClarify the warning threshold in the Skills description inventory without changing runtime behavior.\n\n## Linked specification / design decisions\nKeep the existing pinned budget constants and the strict greater-than check.\n\n## Acceptance criteria\n- Keep the 300-character warning boundary\n\n## Review context\nReview scripts/skill-description-inventory.py:20 against scripts/tests/test_skill_description_inventory.py:347 and the adjacent 300/301 boundary cases.\n\n## Validation performed\nRun the existing Skills description inventory tests independently of this review.",
+  "branch": "review/skills-inventory-warning",
+  "path": ".github/workflows/skills-capture.yml",
+  "provider": "factory",
+  "publisher": 138933559,
+  "action": "035954f0d86a72304d87a75a8625aa34699e1274",
+  "workflow_sha256": "6ffdd1daf6c80ce52e95b7e8ffda6c3953396fbb23c026180bf62c1f2bec61d2",
+  "rubric_sha256": "b10f84d4fcddca732aad4631addccff5c76ee75ef62503581c3f88b2c7d7d37a",
+  "instructions_sha256": "e3c8e60ac7c1e7b75abb6c5253c2fe4d4f9d6d36885794f61e1b11d8b1cb4400",
+  "fallback": "hold-automation",
+  "inventory": [
+    "scripts/skill-description-inventory.py"
+  ],
+  "material": [
+    {
+      "criterion": "Keep the 300-character warning boundary",
+      "kind": "context",
+      "at": "head",
+      "path": "scripts/skill-description-inventory.py",
+      "line": 20
+    },
+    {
+      "criterion": "Keep the 300-character warning boundary",
+      "kind": "test",
+      "at": "head",
+      "path": "scripts/tests/test_skill_description_inventory.py",
+      "line": 347
+    }
+  ],
+  "requested": [
+    {
+      "pass": "candidates",
+      "model": "anthropic-latest-balanced",
+      "effort": "medium"
+    },
+    {
+      "pass": "validator",
+      "model": "anthropic-latest-balanced",
+      "effort": "medium"
+    }
+  ],
+  "policy": {
+    "scope_sha256": "6ffdd1daf6c80ce52e95b7e8ffda6c3953396fbb23c026180bf62c1f2bec61d2",
+    "max_age_seconds": 3600,
+    "required_passes": [
+      "candidates",
+      "validator"
+    ],
+    "allowed_pairs": [
+      {
+        "model": "anthropic-latest-balanced",
+        "effort": "medium"
+      }
+    ],
+    "excluded_models": [],
+    "excluded_principals": [],
+    "model_aliases": {},
+    "severity_maps": {
+      "factory": {
+        "P0": {
+          "critical": "P0"
+        },
+        "P1": {
+          "major": "P1"
+        },
+        "P2": {
+          "material": "P2"
+        },
+        "P3": {
+          "minor": "P3"
+        }
+      }
+    }
+  }
+}
