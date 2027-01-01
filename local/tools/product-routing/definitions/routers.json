@@ -121,5 +121,64 @@
         "slot": "tooling"
       }
     ]
+  },
+  "product-consolidated@1": {
+    "rules": [
+      {
+        "intent": "orchestrate",
+        "complexity": "any",
+        "slot": "orchestrate"
+      },
+      {
+        "intent": "classify",
+        "complexity": "any",
+        "slot": "classify"
+      },
+      {
+        "intent": "implement",
+        "complexity": "any",
+        "slot": "engineer"
+      },
+      {
+        "intent": "maintain",
+        "complexity": "any",
+        "slot": "engineer"
+      },
+      {
+        "intent": "tooling",
+        "complexity": "any",
+        "slot": "engineer"
+      },
+      {
+        "intent": "review",
+        "complexity": "any",
+        "slot": "review"
+      },
+      {
+        "intent": "architecture",
+        "complexity": "any",
+        "slot": "architect"
+      },
+      {
+        "intent": "specify",
+        "complexity": "any",
+        "slot": "architect"
+      },
+      {
+        "intent": "design",
+        "complexity": "any",
+        "slot": "design"
+      },
+      {
+        "intent": "accept",
+        "complexity": "any",
+        "slot": "design"
+      },
+      {
+        "intent": "deliver",
+        "complexity": "any",
+        "slot": "deliver"
+      }
+    ]
   }
 }
